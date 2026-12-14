@@ -13,6 +13,7 @@ import sys
 import os
 import shutil
 import inspect
+import itertools
 import uuid
 import io
 import warnings
@@ -3604,6 +3605,46 @@ def _load_mcp_port(default=8000) -> int:
 _disabled = [n for n in tool_groups.disabled_tools(_read_config()) if mcp._tool_manager.get_tool(n)]
 for _name in _disabled:
     mcp.remove_tool(_name)
+
+# ── Live-Aktivität für die Verwaltung ─────────────────────────
+# Nur wenn die Verwaltung den Server startet: sie setzt VINCENT_ACTIVITY auf eine Zufalls-Kennung.
+def _report_activity(marker: str):
+    original = mcp._tool_manager.call_tool
+    numbers = itertools.count(1)
+
+    def emit(event: dict):
+        sys.stdout.write(marker + " " + json.dumps(event) + "\n")
+        sys.stdout.flush()
+
+    def first_text(result) -> str:
+        while isinstance(result, (list, tuple)) and result:
+            result = result[0]
+        return str(getattr(result, "text", result))
+
+    async def call_tool(name, arguments, *args, **kwargs):
+        number, started = next(numbers), time.monotonic()
+        detail = ", ".join(f"{k}={str(v)[:60]}" for k, v in (arguments or {}).items() if v not in (None, ""))
+        emit({"id": number, "tool": str(name)[:60], "detail": detail[:160]})
+        ok, message = False, "abgebrochen"
+        try:
+            result = await original(name, arguments, *args, **kwargs)
+            text = first_text(result)
+            ok, message = not text.startswith("❌"), ""
+            if not ok:
+                message = text[:160]
+            return result
+        except Exception as e:
+            message = str(e)[:160]
+            if mcp._tool_manager.get_tool(name) is None:
+                message = "Dieses Tool ist abgeschaltet oder unbekannt."
+            raise
+        finally:
+            emit({"id": number, "ok": ok, "message": message, "ms": int((time.monotonic() - started) * 1000)})
+
+    mcp._tool_manager.call_tool = call_tool
+
+if os.environ.get("VINCENT_ACTIVITY"):
+    _report_activity(os.environ["VINCENT_ACTIVITY"])
 
 if __name__ == "__main__":
     print(f"🔒 Abgeschaltete Tools: {len(_disabled)}")

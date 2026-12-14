@@ -7,6 +7,7 @@ Aufruf: python3 vincent_admin.py  ->  http://localhost:8001
 import http.server
 import json
 import os
+import secrets
 import signal
 import socket
 import subprocess
@@ -32,7 +33,10 @@ BROWSER_CACHE = os.path.expanduser(
     "~/Library/Caches/ms-playwright" if sys.platform == "darwin" else "~/.cache/ms-playwright")
 CHECK_IMPORTS = "import mcp, uvicorn, starlette, chromadb, crawl4ai, playwright, bs4, ddgs, requests, httpx, pytrends"
 
+ACTIVITY_MARKER = "@@ACT-" + secrets.token_hex(8)   # so kann keine Tool-Ausgabe Einträge vortäuschen
 lock = threading.RLock()
+activity = {}                   # Nummer -> Tool-Aufruf, die letzten 60
+activity_total = activity_failed = 0
 log_lines = deque(maxlen=800)   # (Nummer, Text)
 log_count = 0
 server = None                   # laufender MCP-Server
@@ -48,6 +52,32 @@ def note(text):
     with lock:
         log_count += 1
         log_lines.append((log_count, text.rstrip()[:2000]))
+
+
+def record_activity(line):
+    global activity_total, activity_failed
+    try:
+        event = json.loads(line[len(ACTIVITY_MARKER):])
+        number = event["id"]
+    except (ValueError, KeyError, TypeError):
+        return
+    with lock:
+        if "tool" in event:
+            activity[number] = dict(event, time=time.strftime("%H:%M:%S"), ok=None)
+            activity_total += 1
+            while len(activity) > 60:
+                del activity[next(iter(activity))]
+        elif number in activity:
+            activity[number].update(event)
+            activity_failed += not event.get("ok")
+
+
+def read_output(proc):
+    for line in proc.stdout:
+        if line.startswith(ACTIVITY_MARKER):
+            record_activity(line)
+        else:
+            note(line)
 
 
 def check_packages():
@@ -87,8 +117,9 @@ def start_process(cmd):
     """Eigene Prozessgruppe: so lassen sich auch Unterprozesse (Browser) sicher mit beenden."""
     proc = subprocess.Popen(cmd, cwd=BASE_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             stdin=subprocess.DEVNULL, start_new_session=True, text=True, errors="replace",
-                            env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONUTF8="1"))
-    threading.Thread(target=lambda: [note(line) for line in proc.stdout], daemon=True).start()
+                            env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONUTF8="1",
+                                     VINCENT_ACTIVITY=ACTIVITY_MARKER))
+    threading.Thread(target=read_output, args=(proc,), daemon=True).start()
     return proc
 
 
@@ -210,7 +241,7 @@ def active_settings(cfg):
 
 
 def start_server():
-    global server, server_port, server_settings
+    global server, server_port, server_settings, activity_total, activity_failed
     with lock:
         if server is not None and server.poll() is None:
             return "Der Server läuft schon."
@@ -227,6 +258,8 @@ def start_server():
             return "Port %d ist belegt. Läuft der Server schon in einem Terminal?" % port
         stop_process(server)
         note("=== Server starten ===")
+        activity.clear()
+        activity_total = activity_failed = 0
         try:
             server = start_process([VENV_PYTHON, "-B", SERVER_SCRIPT])
         except OSError as e:
@@ -262,7 +295,11 @@ def state(since):
     with lock:
         lines = [t for n, t in log_lines if n > since]
         count = log_count
-    return {"restart": alive and active_settings(cfg) != server_settings, "status": status, "packages": packages_ok, "browser": browser_installed(), "task": task_name,
+        # offene Aufrufe eines beendeten Servers kommen nie zurück
+        calls = [dict(a, ok=False, message="Server beendet") if a["ok"] is None and not alive else dict(a)
+                 for a in reversed(activity.values())]
+        totals = [activity_total, activity_failed]
+    return {"activity": calls, "totals": totals, "restart": alive and active_settings(cfg) != server_settings, "status": status, "packages": packages_ok, "browser": browser_installed(), "task": task_name,
             "port": port, "url": "http://127.0.0.1:%d/mcp" % port,
             "groups": [{"key": k, "name": n, "info": i, "tools": t, "on": k not in tool_groups.disabled_groups(cfg)}
                        for k, n, i, t in tool_groups.GROUPS],
@@ -293,7 +330,12 @@ button.stop{background:var(--accent);color:#140802;border-color:var(--accent)}
 button:disabled{opacity:.35;cursor:default}
 #msg{color:var(--accent);min-height:20px;margin:6px 4px}
 #restart{color:var(--warn)}
-.board{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,2.4fr);gap:14px;align-items:start}
+.board{display:grid;grid-template-columns:minmax(260px,.9fr) minmax(0,1.9fr) minmax(280px,1.1fr);gap:14px;align-items:start}
+#calls{max-height:640px;overflow:auto}
+.call summary{font-weight:400;padding:8px 10px;gap:7px}.call .body{font-size:11px;word-break:break-all;color:var(--dim)}
+.call b{font-weight:700}.call .time{color:var(--dim);font-size:10px}
+.call.run{border-left:3px solid var(--warn)}.call.ok{border-left:3px solid var(--ok)}.call.fail{border-left:3px solid var(--accent)}
+.call .err{color:var(--accent)}
 .column{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
 .column>h2{display:flex;justify-content:space-between;font-size:11px;letter-spacing:2px;color:var(--dim);margin:2px 4px 10px}
 .lanes{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
@@ -316,6 +358,7 @@ label{display:block;color:var(--dim);font-size:10px;letter-spacing:1px;margin:8p
 .npx input{width:auto;accent-color:var(--ok)}
 pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;height:240px;overflow:auto;font-size:11px;white-space:pre-wrap;word-break:break-all}
 #secLog{margin-top:14px;background:var(--panel)}
+@media(max-width:1250px){.board{grid-template-columns:minmax(260px,1fr) minmax(0,2fr)}#activity{grid-column:1/-1}}
 @media(max-width:900px){.board,.lanes{grid-template-columns:1fr}}
 </style></head><body><main>
 <header>
@@ -350,13 +393,20 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
     </div>
     <div class="info" style="margin:10px 4px 0">Karte aufklappen zeigt die Tools. Verschieben per Knopf oder mit der Maus. Ausgeschaltete Tools bekommt das Modell gar nicht angeboten.</div>
   </div>
+
+  <div class="column" id="activity">
+    <h2><span>⚡ AKTIVITÄT</span><span id="totals"></span></h2>
+    <div id="calls"></div>
+    <div class="info" id="noCalls" style="margin:0 4px">Noch keine Aufrufe. Sobald ein Modell ein Tool benutzt, erscheint es hier.</div>
+  </div>
 </div>
 
 <details data-key="log" id="secLog" open><summary><span class="grow">Log</span><span class="badge" id="sumLog">…</span></summary><div class="body"><pre id="log"></pre></div></details>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-let next = 0, filled = false, toolsShown = '', tools = null;
+let next = 0, filled = false, toolsShown = '', tools = null, callsShown = '';
+const openCalls = new Set();
 const STATUS = {stopped:'Gestoppt', starting:'Startet…', running:'Läuft', crashed:'Unerwartet beendet – siehe Log',
                 external:'Port belegt: Ein anderer Server läuft bereits'};
 
@@ -439,6 +489,25 @@ document.querySelectorAll('.lane').forEach(lane => {
   });
 });
 
+function renderCalls(d) {
+  $('totals').textContent = d.totals[0] ? d.totals[0] + ' Aufrufe' + (d.totals[1] ? ' · ' + d.totals[1] + ' Fehler' : '') : '';
+  const key = JSON.stringify(d.activity);
+  if (key === callsShown) return;
+  callsShown = key;
+  $('noCalls').hidden = d.activity.length > 0;
+  $('calls').replaceChildren(...d.activity.map(a => {
+    const state = a.ok === null ? 'run' : a.ok ? 'ok' : 'fail';
+    const box = el('details', 'call ' + state), head = el('summary'), body = el('div', 'body');
+    box.open = openCalls.has(a.id);
+    box.addEventListener('toggle', () => box.open ? openCalls.add(a.id) : openCalls.delete(a.id));
+    const took = a.ok === null ? 'läuft…' : a.ms === undefined ? '' : a.ms < 1000 ? a.ms + ' ms' : (a.ms / 1000).toFixed(1) + ' s';
+    head.append(el('b', 'grow', a.tool), el('span', 'badge ' + {run:'warn', ok:'ok', fail:'miss'}[state], took || 'Fehler'), el('span', 'time', a.time));
+    body.append(el('div', '', a.detail || '(ohne Angaben)'));
+    if (a.message) body.append(el('div', 'err', a.message));
+    box.append(head, body);
+    return box;
+  }));
+}
 async function refresh() {
   let d;
   try { d = await (await fetch('/api/state?since=' + next)).json(); }
@@ -460,6 +529,7 @@ async function refresh() {
   $('btnInstall').disabled = busy || up;
   $('btnBrowser').disabled = busy || !d.packages;
   renderTools(d);
+  renderCalls(d);
   if (!filled) { $('workspace').value = d.workspace; $('port').value = d.port; filled = true; }
   if (d.log.length) {
     const log = $('log'), bottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
@@ -482,7 +552,7 @@ $('btnSave').onclick = async () => {
 };
 $('btnCopy').onclick = () => { $('url').select(); navigator.clipboard.writeText($('url').value); };
 update();
-setInterval(update, 1500);
+setInterval(update, 1000);
 </script></body></html>
 """
 
