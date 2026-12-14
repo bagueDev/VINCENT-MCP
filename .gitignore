@@ -1,0 +1,7 @@
+*
+!.gitignore
+!*.py
+!requirements.txt
+!config.example.json
+!LICENSE
+!README.md

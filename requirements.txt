@@ -1,0 +1,14 @@
+# Nur die direkt benutzten Pakete; pip holt die Abhängigkeiten selbst.
+mcp==1.28.0
+uvicorn==0.49.0
+starlette==1.3.1
+anyio==4.14.0
+requests==2.34.2
+httpx==0.28.1
+beautifulsoup4==4.15.0
+chromadb==1.5.9
+Crawl4AI==0.8.9
+playwright==1.60.0
+ddgs==9.14.4
+duckduckgo_search==8.1.1
+pytrends==4.9.2
