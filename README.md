@@ -14,13 +14,17 @@ Alle Tools: [TOOLS.md](TOOLS.md), als formatierte Seite auch in `tools.html` (na
 
 ## Als Mac-App (Apple Silicon)
 
-Eigenes Fenster statt Terminal und Browser, Python ist eingebaut. Selbst bauen (braucht die Command Line Tools):
+Eigenes Fenster statt Terminal und Browser, Python ist eingebaut.
+
+**[Download: VINCENT-1.0.0.dmg](https://github.com/bagueDev/VINCENT-MCP/releases/latest)** öffnen und die App in den Programme-Ordner ziehen.
+
+Oder selbst bauen (braucht die Command Line Tools):
 
 ```bash
 ./app/build_app.sh
 ```
 
-Danach `dist/VINCENT-1.0.0.dmg` öffnen und die App in den Programme-Ordner ziehen.
+Die DMG liegt danach in `dist/`.
 
 - **Erster Start:** Die App ist nicht von Apple notarisiert. macOS blockiert sie zunächst; freigeben unter Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.
 - **Einrichtung:** Pakete (rund 1 GB) und Tool-Browser (rund 500 MB) in der App per Knopf laden.
