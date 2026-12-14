@@ -37,6 +37,7 @@ log_lines = deque(maxlen=800)   # (Nummer, Text)
 log_count = 0
 server = None                   # laufender MCP-Server
 server_port = None
+server_settings = None          # Einstellungen beim Start, für den Hinweis "Neustart nötig"
 task = None                     # laufende Einrichtung
 task_name = ""
 packages_ok = False
@@ -203,8 +204,13 @@ def update_config(changes):
     return None
 
 
+def active_settings(cfg):
+    return (cfg.get("mcp_port", DEFAULT_MCP_PORT), cfg.get("allowed_base"),
+            sorted(tool_groups.disabled_groups(cfg)), tool_groups.npx_allowed(cfg))
+
+
 def start_server():
-    global server, server_port
+    global server, server_port, server_settings
     with lock:
         if server is not None and server.poll() is None:
             return "Der Server läuft schon."
@@ -226,6 +232,7 @@ def start_server():
         except OSError as e:
             return "Start fehlgeschlagen: " + str(e)
         server_port = port
+        server_settings = active_settings(cfg)
     return None
 
 
@@ -255,9 +262,9 @@ def state(since):
     with lock:
         lines = [t for n, t in log_lines if n > since]
         count = log_count
-    return {"status": status, "packages": packages_ok, "browser": browser_installed(), "task": task_name,
+    return {"restart": alive and active_settings(cfg) != server_settings, "status": status, "packages": packages_ok, "browser": browser_installed(), "task": task_name,
             "port": port, "url": "http://127.0.0.1:%d/mcp" % port,
-            "groups": [{"key": k, "name": n, "info": i, "count": len(t), "on": k not in tool_groups.disabled_groups(cfg)}
+            "groups": [{"key": k, "name": n, "info": i, "tools": t, "on": k not in tool_groups.disabled_groups(cfg)}
                        for k, n, i, t in tool_groups.GROUPS],
             "npx": tool_groups.npx_allowed(cfg),
             "workspace": cfg.get("allowed_base") or DEFAULT_WORKSPACE, "configured": bool(cfg.get("allowed_base")),
@@ -268,70 +275,99 @@ PAGE = r"""<!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>V.I.N.C.E.N.T. Verwaltung</title>
 <style>
-:root{--bg:#0a0a0f;--panel:#111118;--line:#1e1e2e;--text:#e8e8f0;--dim:#6b6b88;--accent:#ff6b35;--ok:#00e5a0}
+:root{--bg:#0a0a0f;--panel:#111118;--card:#16161f;--line:#24243a;--text:#e8e8f0;--dim:#77779a;--accent:#ff6b35;--ok:#00e5a0;--warn:#f5c542}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font:14px/1.5 Menlo,Consolas,monospace;padding:40px 16px}
-main{max-width:640px;margin:0 auto}
-h1{font:700 28px system-ui,sans-serif;color:var(--accent)}
-.sub{color:var(--dim);letter-spacing:2px;font-size:12px;margin-bottom:28px}
-section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:14px}
-h2{font-size:12px;letter-spacing:2px;color:var(--dim);margin-bottom:14px}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
-.row .grow{flex:1;min-width:200px}
-label{display:block;color:var(--dim);font-size:11px;letter-spacing:1px;margin:10px 0 4px}
-input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--text);font:inherit;padding:10px}
-button{background:#1a1a26;border:1px solid var(--line);border-radius:8px;color:var(--text);font:inherit;font-weight:700;padding:10px 18px;cursor:pointer}
+body{background:var(--bg);color:var(--text);font:13px/1.5 Menlo,Consolas,monospace;padding:20px}
+main{max-width:1500px;margin:0 auto}
+header{display:flex;gap:18px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 20px}
+h1{font:700 24px system-ui,sans-serif;color:var(--accent)}
+.sub{color:var(--dim);letter-spacing:2px;font-size:10px}
+.pill{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:99px;padding:6px 14px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--dim)}
+.dot.running{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.starting{background:var(--warn)}.dot.crashed,.dot.external{background:var(--accent)}
+.address{display:flex;gap:8px;flex:1;min-width:300px}
+input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--text);font:inherit;padding:8px 10px}
+button{background:#1c1c2a;border:1px solid var(--line);border-radius:8px;color:var(--text);font:inherit;font-weight:700;padding:8px 14px;cursor:pointer;white-space:nowrap}
 button.go{background:var(--ok);color:#06120d;border-color:var(--ok)}
 button.stop{background:var(--accent);color:#140802;border-color:var(--accent)}
 button:disabled{opacity:.35;cursor:default}
-.dot{width:10px;height:10px;border-radius:50%;background:var(--dim);display:inline-block}
-.dot.running{background:var(--ok)}.dot.starting{background:#f5c542}.dot.crashed,.dot.external{background:var(--accent)}
-.ok{color:var(--ok)}.miss{color:var(--accent)}.hint{color:var(--dim);font-size:12px;margin-top:10px}
-#msg{color:var(--accent);min-height:21px;margin-bottom:8px}
-.tool{display:flex;gap:12px;align-items:flex-start;padding:8px 0;cursor:pointer;color:var(--text);font-size:14px;letter-spacing:0;margin:0}
-.tool input{width:16px;height:16px;flex:none;margin-top:2px;accent-color:var(--ok)}
-.tool small{display:block;color:var(--dim);font-size:11px}
-.tool.sub-tool{margin-left:28px}
-pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;height:260px;overflow:auto;font-size:11px;white-space:pre-wrap;word-break:break-all}
+#msg{color:var(--accent);min-height:20px;margin:6px 4px}
+#restart{color:var(--warn)}
+.board{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,2.4fr);gap:14px;align-items:start}
+.column{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
+.column>h2{display:flex;justify-content:space-between;font-size:11px;letter-spacing:2px;color:var(--dim);margin:2px 4px 10px}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.lane{min-height:220px}.lane.over{border-color:var(--ok);border-style:dashed}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+summary{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:11px 12px;cursor:pointer;list-style:none;font-weight:700}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"▸";color:var(--dim)}details[open]>summary::before{content:"▾"}
+summary .grow{flex:1}
+.body{padding:0 12px 12px}
+.card[draggable=true]{cursor:grab}.card.on{border-left:3px solid var(--ok)}.card.off{border-left:3px solid var(--dim)}
+.badge{font-size:10px;font-weight:400;border:1px solid var(--line);border-radius:99px;padding:1px 8px;color:var(--dim)}
+.badge.ok{color:var(--ok);border-color:#0d5c47}.badge.miss{color:var(--accent);border-color:#6b341f}.badge.warn{color:var(--warn);border-color:#66551f}
+.info{color:var(--dim);font-size:11px;margin-bottom:8px}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.chips span{font-size:10px;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:2px 6px}
+.row{display:flex;gap:10px;align-items:center;margin-top:8px}.row .grow{flex:1}
+label{display:block;color:var(--dim);font-size:10px;letter-spacing:1px;margin:8px 0 4px}
+.npx{display:flex;gap:8px;font-size:11px;letter-spacing:0;color:var(--text);margin:0 0 10px}
+.npx input{width:auto;accent-color:var(--ok)}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;height:240px;overflow:auto;font-size:11px;white-space:pre-wrap;word-break:break-all}
+#secLog{margin-top:14px;background:var(--panel)}
+@media(max-width:900px){.board,.lanes{grid-template-columns:1fr}}
 </style></head><body><main>
-<h1>V.I.N.C.E.N.T.</h1>
-<div class="sub">MCP SERVER · VERWALTUNG</div>
+<header>
+  <div><h1>V.I.N.C.E.N.T.</h1><div class="sub">MCP SERVER · VERWALTUNG</div></div>
+  <div class="pill"><span class="dot" id="dot"></span><span id="statusText">…</span></div>
+  <button class="go" id="btnStart">▶ Starten</button><button class="stop" id="btnStop">■ Stoppen</button>
+  <div class="address"><input id="url" readonly aria-label="MCP-Adresse"><button id="btnCopy">Adresse kopieren</button></div>
+</header>
 <div id="msg"></div>
 
-<section><h2>SERVER</h2>
-  <div class="row" style="margin-top:0"><span class="dot" id="dot"></span><span class="grow" id="statusText">…</span></div>
-  <div class="row"><button class="go" id="btnStart">▶ Starten</button><button class="stop" id="btnStop">■ Stoppen</button></div>
-  <label>ADRESSE FÜR DIE MCP-EINSTELLUNG DEINES PROGRAMMS</label>
-  <div class="row" style="margin-top:0"><input class="grow" id="url" readonly><button id="btnCopy">Kopieren</button></div>
-</section>
+<div class="board">
+  <div class="column">
+    <h2><span>GRUNDLAGEN</span></h2>
+    <details data-key="setup" open><summary><span class="grow">Einrichtung</span><span class="badge" id="sumSetup">…</span></summary><div class="body">
+      <div class="row"><span class="grow">Pakete <span class="badge" id="pkg">…</span></span><button id="btnInstall">Installieren</button></div>
+      <div class="row"><span class="grow">Browser <span class="badge" id="brw">…</span></span><button id="btnBrowser">Installieren</button></div>
+      <div class="info" style="margin:10px 0 0">Braucht Internet. Pakete rund 1 GB, Browser rund 500 MB.</div>
+    </div></details>
+    <details data-key="settings" open><summary><span class="grow">Ordner und Port</span><span class="badge" id="sumSettings">…</span></summary><div class="body">
+      <label for="workspace">ARBEITSORDNER</label><input id="workspace">
+      <label for="port">PORT</label><input id="port" type="number">
+      <div class="row"><button id="btnSave">Speichern</button></div>
+      <div class="info" style="margin:10px 0 0">Hier dürfen die Datei-Tools lesen, schreiben und löschen. Wähle einen Ordner, in dem nichts Wichtiges liegt. Den Programmordner des Servers können sie nur lesen.</div>
+    </div></details>
+  </div>
 
-<section><h2>EINRICHTUNG</h2>
-  <div class="row" style="margin-top:0"><span class="grow">Pakete: <b id="pkg">…</b></span><button id="btnInstall">Installieren</button></div>
-  <div class="row"><span class="grow">Browser (für Browser- und Scraping-Tools): <b id="brw">…</b></span><button id="btnBrowser">Installieren</button></div>
-  <div class="hint">Braucht Internet. Pakete: rund 1 GB, Browser: rund 500 MB.</div>
-</section>
+  <div class="column">
+    <h2><span>TOOLS · <span id="toolCount">…</span></span><span id="restart" hidden>Neustart nötig, damit Änderungen gelten</span></h2>
+    <div class="lanes">
+      <div class="column lane" id="laneOn" data-on="1"><h2><span>✅ AKTIV</span><span id="countOn"></span></h2></div>
+      <div class="column lane" id="laneOff" data-on=""><h2><span>⏸ AUS</span><span id="countOff"></span></h2></div>
+    </div>
+    <div class="info" style="margin:10px 4px 0">Karte aufklappen zeigt die Tools. Verschieben per Knopf oder mit der Maus. Ausgeschaltete Tools bekommt das Modell gar nicht angeboten.</div>
+  </div>
+</div>
 
-<section><h2>EINSTELLUNGEN</h2>
-  <label for="workspace" style="margin-top:0">ARBEITSORDNER (hier dürfen die Datei-Tools lesen, schreiben und löschen)</label>
-  <input id="workspace">
-  <label for="port">PORT</label>
-  <input id="port" type="number">
-  <div class="row"><button id="btnSave">Speichern</button></div>
-  <div class="hint">Wähle einen Ordner, in dem nichts Wichtiges liegt. Den Programmordner des Servers können die Datei-Tools nur lesen.</div>
-</section>
-
-<section><h2>TOOLS</h2>
-  <div id="tools"></div>
-  <div class="hint">Abgeschaltete Tools bekommt das Modell gar nicht angeboten. Änderungen gelten nach einem Neustart des Servers.</div>
-</section>
-
-<section><h2>LOG</h2><pre id="log"></pre></section>
+<details data-key="log" id="secLog" open><summary><span class="grow">Log</span><span class="badge" id="sumLog">…</span></summary><div class="body"><pre id="log"></pre></div></details>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-let next = 0, filled = false, toolsShown = '';
+let next = 0, filled = false, toolsShown = '', tools = null;
 const STATUS = {stopped:'Gestoppt', starting:'Startet…', running:'Läuft', crashed:'Unerwartet beendet – siehe Log',
                 external:'Port belegt: Ein anderer Server läuft bereits'};
+
+// Aufgeklappte Karten merken
+function remember(d) {
+  const key = 'open:' + d.dataset.key, saved = localStorage.getItem(key);
+  if (saved !== null) d.open = saved === '1';
+  d.addEventListener('toggle', () => localStorage.setItem(key, d.open ? '1' : '0'));
+}
+document.querySelectorAll('details[data-key]').forEach(remember);
+
 async function post(path, body) {
   $('msg').textContent = '';
   try {
@@ -341,31 +377,68 @@ async function post(path, body) {
     return d.ok;
   } catch (e) { $('msg').textContent = 'Die Verwaltung antwortet nicht.'; return false; }
 }
-function toolRow(id, name, info, on) {
-  const label = document.createElement('label'), box = document.createElement('input'), text = document.createElement('span'), small = document.createElement('small');
-  label.className = 'tool'; box.type = 'checkbox'; box.id = id; box.checked = on;
-  text.textContent = name; small.textContent = info; text.appendChild(small);
-  label.append(box, text);
-  box.onchange = saveTools;
-  return label;
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
 }
-function renderTools(d) {
-  const key = JSON.stringify([d.groups, d.npx]);
-  if (key === toolsShown) return;
-  toolsShown = key;
-  $('tools').replaceChildren(...d.groups.map(g => toolRow('g_' + g.key, g.name + ' (' + g.count + ')', g.info, g.on)));
-  const npx = toolRow('npx', 'auch npx erlauben (hyperframes, skills)', 'Lädt Code aus dem Netz und führt ihn aus. Keine Ordnersperre gilt dafür.', d.npx);
-  npx.classList.add('sub-tool');
-  $('tools').appendChild(npx);
-  $('npx').disabled = !d.groups.find(g => g.key === 'shell').on;
-}
-async function saveTools() {
+function badge(id, text, kind) { $(id).textContent = text; $(id).className = 'badge ' + kind; }
+
+async function saveTools(key, on, npx) {
   const groups = {};
-  document.querySelectorAll('#tools input[id^="g_"]').forEach(b => groups[b.id.slice(2)] = b.checked);
-  const ok = await post('/api/tools', {groups, npx: $('npx').checked});
-  if (!ok) toolsShown = '';
+  tools.groups.forEach(g => groups[g.key] = g.key === key ? on : g.on);
+  await post('/api/tools', {groups, npx: npx === undefined ? tools.npx : npx});
+  toolsShown = '';
   update();
 }
+function card(g, d) {
+  const box = el('details', 'card ' + (g.on ? 'on' : 'off'));
+  box.dataset.key = 'g_' + g.key;
+  box.draggable = true;
+  box.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', g.key));
+  const head = el('summary');
+  head.append(el('span', 'grow', g.name), el('span', 'badge', g.tools.length + (g.tools.length === 1 ? ' Tool' : ' Tools')));
+  if (g.key === 'browser' && !d.browser) head.append(el('span', 'badge miss', 'Browser fehlt'));
+  if (g.key === 'shell' && g.on && d.npx) head.append(el('span', 'badge warn', 'npx an'));
+  const body = el('div', 'body'), chips = el('div', 'chips');
+  g.tools.forEach(t => chips.append(el('span', '', t)));
+  body.append(el('div', 'info', g.info), chips);
+  if (g.key === 'shell') {
+    const label = el('label', 'npx'), check = el('input');
+    check.type = 'checkbox'; check.checked = d.npx; check.disabled = !g.on;
+    check.onchange = () => saveTools(null, null, check.checked);
+    label.append(check, el('span', '', 'auch npx erlauben: lädt Code aus dem Netz und führt ihn aus, ohne Ordnersperre'));
+    body.append(label);
+  }
+  const move = el('button', '', g.on ? 'Ausschalten →' : '← Einschalten');
+  move.onclick = () => saveTools(g.key, !g.on);
+  body.append(move);
+  box.append(head, body);
+  remember(box);
+  return box;
+}
+function renderTools(d) {
+  tools = d;
+  const key = JSON.stringify([d.groups, d.npx, d.browser]);
+  if (key === toolsShown) return;
+  toolsShown = key;
+  document.querySelectorAll('.card').forEach(c => c.remove());
+  d.groups.forEach(g => $(g.on ? 'laneOn' : 'laneOff').append(card(g, d)));
+  const count = on => d.groups.filter(g => g.on === on).reduce((n, g) => n + g.tools.length, 0);
+  $('countOn').textContent = count(true); $('countOff').textContent = count(false);
+  $('toolCount').textContent = count(true) + ' von ' + (count(true) + count(false)) + ' aktiv';
+}
+document.querySelectorAll('.lane').forEach(lane => {
+  lane.addEventListener('dragover', e => { e.preventDefault(); lane.classList.add('over'); });
+  lane.addEventListener('dragleave', e => { if (!lane.contains(e.relatedTarget)) lane.classList.remove('over'); });
+  lane.addEventListener('drop', e => {
+    e.preventDefault(); lane.classList.remove('over');
+    const g = tools && tools.groups.find(g => g.key === e.dataTransfer.getData('text/plain'));
+    if (g && g.on !== !!lane.dataset.on) saveTools(g.key, !g.on);
+  });
+});
+
 async function refresh() {
   let d;
   try { d = await (await fetch('/api/state?since=' + next)).json(); }
@@ -374,8 +447,14 @@ async function refresh() {
   $('dot').className = 'dot ' + d.status;
   $('statusText').textContent = busy ? d.task + '…' : STATUS[d.status];
   $('url').value = d.url;
-  $('pkg').textContent = d.packages ? 'installiert' : 'fehlen'; $('pkg').className = d.packages ? 'ok' : 'miss';
-  $('brw').textContent = d.browser ? 'installiert' : 'fehlt'; $('brw').className = d.browser ? 'ok' : 'miss';
+  badge('pkg', d.packages ? 'installiert' : 'fehlen', d.packages ? 'ok' : 'miss');
+  badge('brw', d.browser ? 'installiert' : 'fehlt', d.browser ? 'ok' : 'miss');
+  if (busy) badge('sumSetup', 'läuft…', 'warn');
+  else badge('sumSetup', d.packages && d.browser ? 'bereit' : 'unvollständig', d.packages && d.browser ? 'ok' : 'miss');
+  badge('sumSettings', d.configured ? 'Port ' + d.port : 'bitte speichern', d.configured ? 'ok' : 'miss');
+  badge('sumLog', d.status === 'crashed' ? 'Fehler' : 'Server: ' + STATUS[d.status].split(':')[0], d.status === 'crashed' ? 'miss' : '');
+  if (d.status === 'crashed') $('secLog').open = true;
+  $('restart').hidden = !d.restart;
   $('btnStart').disabled = busy || up || !d.packages || !d.configured || d.status === 'external';
   $('btnStop').disabled = !up;
   $('btnInstall').disabled = busy || up;
