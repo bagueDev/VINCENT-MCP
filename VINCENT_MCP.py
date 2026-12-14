@@ -762,7 +762,7 @@ def _get_browser_subprocess():
     global _browser_subprocess
     if _browser_subprocess is None or _browser_subprocess.poll() is not None:
         _browser_subprocess = Popen(
-            ['python3', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'browser_subprocess.py')],
+            [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'browser_subprocess.py')],
             stdin=PIPE, stdout=PIPE, stderr=PIPE,
             text=True, bufsize=1
         )
@@ -2119,7 +2119,7 @@ def analyze_project(root_path: str = None, filepath: str = None, path: str = Non
         file_stats = {"python": 0, "javascript": 0, "html": 0, "css": 0, "other": 0}
         all_files = []
         
-        for dirpath, dirnames, filenames in walk(root_path):
+        for dirpath, dirnames, filenames in walk(actual_path):
             dirnames[:] = [d for d in dirnames if not d.startswith('.') and d not in ['node_modules', '__pycache__', '.git', 'venv', 'env']]
             for f in filenames:
                 if not f.startswith('.'):
@@ -2849,16 +2849,19 @@ def news_headlines(source: str = "all", limit: int = 10) -> str:
             from duckduckgo_search import DDGS
         query = source if source != "all" else "latest news"
         with DDGS() as ddgs:
-            results = list(ddgs.text(query, max_results=limit))
+            results = list(ddgs.news(query, max_results=limit))
         if not results:
             return f"❌ Keine Nachrichten für: {source}"
         output = [f"📰 **Nachrichten: {source}** (Top {len(results)})\n"]
         for i, r in enumerate(results[:limit], 1):
             title = r.get("title", "?")
             url = r.get("url", "")
-            desc = r.get("description", "")[:100]
+            desc = r.get("body", "")[:100]
+            meta = " · ".join(x for x in (r.get("source"), r.get("date", "")[:10]) if x)
             output.append(f"{i}. **{title}**")
             output.append(f"   🔗 {url}")
+            if meta:
+                output.append(f"   {meta}")
             if desc:
                 output.append(f"   {desc}...")
         result_str = "\n".join(output)
@@ -3405,6 +3408,8 @@ gitGraph
             line = line.replace('/*', '%%').replace('*/', '')
         cleaned_lines.append(line)
     mermaid_code = '\n'.join(cleaned_lines).strip()
+    if not mermaid_code:
+        return "❌ Diagramm-Fehler: Das Modell hat keinen Diagramm-Code geliefert. Bitte erneut versuchen oder das Diagramm selbst schreiben."
     
     if save_to:
         try:
@@ -3417,9 +3422,9 @@ gitGraph
     
     return f"```mermaid\n{mermaid_code}\n```"
 
-# ========== HYPERFRAMES TOOLS ==========
+# ========== BEFEHLE ==========
 
-_SAFE_COMMANDS = ["npx hyperframes", "npx skills", "npx --yes hyperframes", "npx --yes skills", "ffmpeg", "ls", "cat", "mkdir"]
+_SAFE_COMMANDS = ["npx skills", "npx --yes skills", "ffmpeg", "ls", "cat", "mkdir"]
 
 @mcp.tool()
 def run_command(
@@ -3427,10 +3432,10 @@ def run_command(
     workdir: str = None,
     timeout: int = 120
 ) -> str:
-    """Führt ein erlaubtes Kommando aus (Whitelist: npx hyperframes, ffmpeg, ls, cat, mkdir).
+    """Führt ein erlaubtes Kommando aus (Whitelist: ffmpeg, ls, cat, mkdir; npx skills, falls eingeschaltet).
     
     Args:
-        command: Das auszuführende Kommando (z.B. 'npx hyperframes init', 'npx hyperframes render', 'ffmpeg -i in.mp4 out.mp3', 'ls -la')
+        command: Das auszuführende Kommando (z.B. 'ffmpeg -i in.mp4 out.mp3', 'ls -la')
         workdir: Arbeitsverzeichnis (Standard: aktuelles Verzeichnis)
         timeout: Timeout in Sekunden (Standard: 120)
     """

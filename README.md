@@ -41,7 +41,7 @@ Der Server läuft dann auf `http://127.0.0.1:8000/mcp` und ist nur vom eigenen R
 
 Ohne Oberfläche steuern `"disabled_groups"` und `"allow_npx"` in `config.json` die Tools (Namen der Gruppen in `tool_groups.py`).
 
-Den Programmordner des Servers können die Tools lesen, aber nicht beschreiben. Das ist ein Schutz gegen Fehler des Modells, keine vollständige Sandbox: `run_command` erlaubt `npx skills` und `npx hyperframes`, und die führen Code aus dem Netz aus, den keine Pfadprüfung einschränkt.
+Den Programmordner des Servers können die Tools lesen, aber nicht beschreiben. Das ist ein Schutz gegen Fehler des Modells, keine vollständige Sandbox: `run_command` erlaubt auf Wunsch `npx skills`, und das führt Code aus dem Netz aus, den keine Pfadprüfung einschränkt.
 
 ## Unterschiede auf dem Mac
 

@@ -167,19 +167,19 @@ def cmd_click(text):
     if page is None:
         return {"status": "error", "message": "Bitte zuerst browser_open aufrufen"}
     
-    try:
-        page.click(f"text={text}", timeout=3000)
-        page.wait_for_timeout(2000)
-        return {"status": "ok", "message": f"Geklickt: {text}"}
-    except:
-        pass
-    
-    try:
-        page.keyboard.press('Enter')
-        page.wait_for_timeout(2000)
-        return {"status": "ok", "message": "Enter gedrueckt"}
-    except Exception as e:
-        return {"status": "error", "message": str(e)}
+    # "text" ist ein CSS-Selektor (browser_click) oder sichtbarer Text (auto_click)
+    targets = [text, f"text={text}"]
+    if not any(c in text for c in "[]#.>="):
+        targets.reverse()
+    error = ""
+    for target in targets:
+        try:
+            page.click(target, timeout=3000)
+            page.wait_for_timeout(2000)
+            return {"status": "ok", "message": f"Geklickt: {text}"}
+        except Exception as e:
+            error = str(e).split("\n")[0]
+    return {"status": "error", "message": f"Nichts zum Anklicken gefunden: {text} ({error})"}
 
 def cmd_snapshot():
     page = _get_current_page()
