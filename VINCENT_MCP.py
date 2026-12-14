@@ -1085,7 +1085,7 @@ _MAX_HISTORY = 100  # Max chain history
 # Datei-/Code-Tools bewusst ausgeschlossen: zu variabel, ergeben keine sinnvollen Skills.
 _SKILL_CANDIDATE_WHITELIST = {
     "browser_open", "browser_search_products", "web_scrape", "deep_scrape",
-    "youtube_trending", "github_trending", "hackernews_trending", "reddit_trending",
+    "youtube_trending", "github_trending", "hackernews_trending",
     "google_trends", "weather", "imdb_search", "news_headlines",
     "duckduckgo_search", "duckduckgo_images",
     "tavily_search", "tavily_news", "tavily_deep_search",
@@ -2715,46 +2715,6 @@ def google_trends(keywords: str = "", country: str = "DE") -> str:
         return f"❌ Google Trends Fehler: {str(e)}\n💡 Alternativ: 'news_headlines' oder 'tavily_news' für aktuelle Nachrichten."
 
 @mcp.tool()
-def reddit_trending(subreddit: str = "popular", limit: int = 10) -> str:
-    """Sucht Reddit-Seiten per Websuche. Das ist nicht die aktuelle Rangliste: Reddit gibt sie nur mit Anmeldung heraus.
-    
-    Args:
-        subreddit: Subreddit (Standard: "popular")
-        limit: Anzahl der Ergebnisse (Standard: 10)
-    """
-    try:
-        try:
-            from ddgs import DDGS
-        except ImportError:
-            from duckduckgo_search import DDGS
-        query = f"site:reddit.com/r/{subreddit} hot"
-        
-        results = []
-        with DDGS() as ddgs:
-            ddgs_results = list(ddgs.text(query, max_results=limit))
-            for r in ddgs_results:
-                results.append(r)
-        
-        if not results:
-            return f"❌ Keine aktuellen Trends für r/{subreddit} über Suche gefunden."
-            
-        output = [f"🤖 **Reddit r/{subreddit}** (Websuche, nicht die aktuelle Rangliste)\n"]
-        for i, r in enumerate(results, 1):
-            title = r.get("title", "?").replace(f" : r/{subreddit}", "").replace(" - Reddit", "")
-            snippet = r.get("body", "")[:150]
-            url = r.get("href", "#")
-            output.append(f"{i}. **{title}**")
-            output.append(f"   📝 {snippet}")
-            output.append(f"   🔗 {url}\n")
-            
-        result_str = "\n".join(output).strip()
-        _record_tool_call("reddit_trending", {"subreddit": subreddit, "limit": limit}, True, result_str[:100])
-        return _wrap_untrusted("reddit_trending:" + subreddit, result_str)
-    except Exception as e:
-        _record_tool_call("reddit_trending", {"subreddit": subreddit, "limit": limit}, False, str(e))
-        return f"❌ Die Websuche hat zu r/{subreddit} nichts geliefert: {str(e)}"
-
-@mcp.tool()
 def weather(location: str, days: int = 3) -> str:
     """Holt Wetter für einen Ort.
     
@@ -3387,7 +3347,6 @@ def vincent_tools_resource() -> str:
         {"name": "github_trending", "description": "GitHub Trends", "icon": "🐙", "category": "trends"},
         {"name": "hackernews_trending", "description": "Hacker News", "icon": "💻", "category": "trends"},
         {"name": "google_trends", "description": "Google Trends", "icon": "📊", "category": "trends"},
-        {"name": "reddit_trending", "description": "Reddit Trends", "icon": "🔴", "category": "trends"},
         {"name": "weather", "description": "Wetter für Ort", "icon": "🌤️", "category": "info"},
         {"name": "imdb_search", "description": "Filme suchen", "icon": "🎥", "category": "info"},
         {"name": "news_headlines", "description": "Nachrichten (DuckDuckGo)", "icon": "📰", "category": "trends"},

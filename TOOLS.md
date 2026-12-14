@@ -1,6 +1,6 @@
 # 🤖 V.I.N.C.E.N.T. Tool Suite
 
-Alle 64 Tools des V.I.N.C.E.N.T. MCP Servers, sortiert wie die Gruppen in der Verwaltung.
+Alle 63 Tools des V.I.N.C.E.N.T. MCP Servers, sortiert wie die Gruppen in der Verwaltung.
 
 ## 📁 Dateien
 
@@ -50,7 +50,6 @@ Alle 64 Tools des V.I.N.C.E.N.T. MCP Servers, sortiert wie die Gruppen in der Ve
 - **github_trending** — Holt Trending-Repositories von GitHub.
 - **hackernews_trending** — Holt Trending-Artikel von Hacker News.
 - **google_trends** — Holt Google Trends für spezifische Keywords.
-- **reddit_trending** — Sucht Reddit-Seiten per Websuche, nicht die aktuelle Rangliste.
 - **weather** — Holt Wetterdaten für einen bestimmten Ort.
 - **imdb_search** — Sucht Filme auf IMDB.
 - **news_headlines** — Holt aktuelle Nachrichten zu einem Topic.
