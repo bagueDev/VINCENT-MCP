@@ -22,6 +22,7 @@ import tool_groups
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SERVER_SCRIPT = os.path.join(BASE_DIR, "VINCENT_MCP.py")
 REQUIREMENTS = os.path.join(BASE_DIR, "requirements.txt")
+TOOLS_PAGE = os.path.join(BASE_DIR, "tools.html")
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 VENV_DIR = os.path.join(BASE_DIR, "venv")
 VENV_PYTHON = os.path.join(VENV_DIR, "bin", "python")
@@ -330,6 +331,8 @@ button.stop{background:var(--accent);color:#140802;border-color:var(--accent)}
 button:disabled{opacity:.35;cursor:default}
 #msg{color:var(--accent);min-height:20px;margin:6px 4px}
 #restart{color:var(--warn)}
+a.help{display:inline-block;margin-left:10px;letter-spacing:0;color:var(--text);text-decoration:none;border:1px solid var(--line);background:#1c1c2a;border-radius:8px;padding:3px 10px;font-weight:700}
+a.help:hover{border-color:var(--ok)}
 .board{display:grid;grid-template-columns:minmax(260px,.9fr) minmax(0,1.9fr) minmax(280px,1.1fr);gap:14px;align-items:start}
 #calls{max-height:640px;overflow:auto}
 .call summary{font-weight:400;padding:8px 10px;gap:7px}.call .body{font-size:11px;word-break:break-all;color:var(--dim)}
@@ -386,7 +389,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
   </div>
 
   <div class="column">
-    <h2><span>TOOLS · <span id="toolCount">…</span></span><span id="restart" hidden>Neustart nötig, damit Änderungen gelten</span></h2>
+    <h2><span>TOOLS · <span id="toolCount">…</span> <a class="help" href="/tools" target="_blank" rel="noopener">Alle Tools erklärt ↗</a></span><span id="restart" hidden>Neustart nötig, damit Änderungen gelten</span></h2>
     <div class="lanes">
       <div class="column lane" id="laneOn" data-on="1"><h2><span>✅ AKTIV</span><span id="countOn"></span></h2></div>
       <div class="column lane" id="laneOff" data-on=""><h2><span>⏸ AUS</span><span id="countOff"></span></h2></div>
@@ -583,6 +586,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path, _, query = self.path.partition("?")
         if path == "/":
             return self.reply(200, PAGE, "text/html")
+        if path == "/tools":
+            try:
+                with open(TOOLS_PAGE, encoding="utf-8") as f:
+                    return self.reply(200, f.read(), "text/html")
+            except OSError:
+                return self.reply(404, {"ok": False, "error": "tools.html fehlt"})
         if path == "/api/state":
             since = query.partition("since=")[2]
             return self.reply(200, state(int(since) if since.isdigit() else 0))
