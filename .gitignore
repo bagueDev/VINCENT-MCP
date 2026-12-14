@@ -6,3 +6,6 @@
 !LICENSE
 !README.md
 !TOOLS.md
+!screenshots/
+screenshots/*
+!screenshots/verwaltung.png

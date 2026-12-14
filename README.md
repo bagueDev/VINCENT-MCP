@@ -2,6 +2,8 @@
 
 Werkzeuge für lokale Sprachmodelle über das [Model Context Protocol](https://modelcontextprotocol.io): Dateien, Web-Suche, Browser, Gedächtnis, Trends und mehr. Für macOS und Linux.
 
+![Verwaltung: Status, Tool-Gruppen als Kanban-Tafel und Live-Aktivität](screenshots/verwaltung.png)
+
 Stammt aus [V.I.N.CENT](https://github.com/bagueDev/V.I.N.CENT), dort lief der Server zusammen mit dem Linux-Launcher. Hier ist er eigenständig.
 
 > **Vorsicht:** Ein Modell mit diesen Tools kann Dateien ändern und löschen und auf das Internet zugreifen. Gib unter `allowed_base` nur einen Ordner frei, in dem nichts Wichtiges liegt.
