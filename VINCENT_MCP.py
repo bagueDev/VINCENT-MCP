@@ -2551,8 +2551,9 @@ def youtube_trending(query: str = "", limit: int = 10) -> str:
     try:
         import subprocess
         search_query = query if query else "trending"
+        # aus dem venv des Servers starten: ein "yt-dlp" im PATH gibt es meist nicht
         cmd = [
-            "yt-dlp",
+            sys.executable, "-m", "yt_dlp",
             "--flat-playlist",
             f"--playlist-end={limit}",
             "--print", "%(title)s|%(view_count)s|%(uploader)s|%(duration)s",

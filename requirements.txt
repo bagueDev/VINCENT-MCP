@@ -12,3 +12,4 @@ playwright==1.60.0
 ddgs==9.14.4
 duckduckgo_search==8.1.1
 pytrends==4.9.2
+yt-dlp   # ohne feste Version: YouTube ändert sich oft, alte Fassungen fallen dann aus

@@ -32,7 +32,7 @@ DEFAULT_WORKSPACE = "~/VINCENT-Arbeitsordner"
 MIN_PYTHON = (3, 10)
 BROWSER_CACHE = os.path.expanduser(
     "~/Library/Caches/ms-playwright" if sys.platform == "darwin" else "~/.cache/ms-playwright")
-CHECK_IMPORTS = "import mcp, uvicorn, starlette, chromadb, crawl4ai, playwright, bs4, ddgs, requests, httpx, pytrends"
+CHECK_IMPORTS = "import mcp, uvicorn, starlette, chromadb, crawl4ai, playwright, bs4, ddgs, requests, httpx, pytrends, yt_dlp"
 
 ACTIVITY_MARKER = "@@ACT-" + secrets.token_hex(8)   # so kann keine Tool-Ausgabe Einträge vortäuschen
 lock = threading.RLock()
