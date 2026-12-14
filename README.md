@@ -8,7 +8,7 @@ Stammt aus [V.I.N.CENT](https://github.com/bagueDev/V.I.N.CENT), dort lief der S
 
 > **Vorsicht:** Ein Modell mit diesen Tools kann Dateien ändern und löschen und auf das Internet zugreifen. Gib unter `allowed_base` nur einen Ordner frei, in dem nichts Wichtiges liegt.
 
-Alle Tools: [TOOLS.md](TOOLS.md). Getestet ist diese Fassung bisher nur auf dem Mac (Apple Silicon).
+Alle Tools: [TOOLS.md](TOOLS.md), als formatierte Seite auch in `tools.html` (nach dem Klonen im Browser öffnen). Getestet ist diese Fassung bisher nur auf dem Mac (Apple Silicon).
 
 **Du hattest den Server aus V.I.N.CENT?** Kopiere `config.json` und den Ordner `.chroma` (Gedächtnis und Skills) hierher.
 

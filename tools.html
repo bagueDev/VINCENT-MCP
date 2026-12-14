@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>V.I.N.C.E.N.T. Tool-Suite</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; margin: 20px; background-color: #eef1f5; color: #333; }
+        .container { max-width: 1100px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+        h1 { color: #0056b3; border-bottom: 3px solid #0056b3; padding-bottom: 10px; text-align: center; }
+        h2 { color: #333; margin-top: 25px; border-left: 5px solid #ffc107; padding-left: 10px; }
+        .tool-category { margin-bottom: 30px; padding: 15px; border: 1px solid #ddd; border-radius: 8px; background-color: #fafafa; }
+        .tool-category h3 { color: #007bff; margin-top: 0; }
+        ul { list-style-type: none; padding-left: 0; }
+        li { background: #fff; margin-bottom: 8px; padding: 10px; border-radius: 5px; border-left: 4px solid #28a745; transition: transform 0.2s; }
+        li:hover { transform: translateX(5px); background-color: #e9ecef; }
+        .tool-name { font-weight: bold; color: #0056b3; display: block; margin-bottom: 3px; }
+        .tool-description { font-size: 0.9em; color: #666; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 V.I.N.C.E.N.T. Tool Suite</h1>
+        <p style="text-align: center; font-style: italic;">Alle 64 Tools des V.I.N.C.E.N.T. MCP Servers, sortiert wie die Gruppen in der Verwaltung.</p>
+
+        <div class="tool-category">
+            <h3>📁 Dateien</h3>
+            <ul>
+                <li><span class="tool-name">read_file</span> <span class="tool-description">Liest den Inhalt einer lokalen Datei.</span></li>
+                <li><span class="tool-name">write_file</span> <span class="tool-description">Schreibt Inhalt in eine Datei oder erstellt eine neue.</span></li>
+                <li><span class="tool-name">append_to_file</span> <span class="tool-description">Fügt Inhalt am Ende einer Datei an.</span></li>
+                <li><span class="tool-name">patch_file</span> <span class="tool-description">Ersetzt einen Zeilenbereich in einer Datei.</span></li>
+                <li><span class="tool-name">list_directory</span> <span class="tool-description">Listet den Inhalt eines Verzeichnisses auf.</span></li>
+                <li><span class="tool-name">search_files</span> <span class="tool-description">Durchsucht Dateien nach einem generischen Pattern (grep-like).</span></li>
+                <li><span class="tool-name">grep</span> <span class="tool-description">Durchsucht Dateien nach einem Pattern mit Regex-Unterstützung.</span></li>
+                <li><span class="tool-name">get_file_info</span> <span class="tool-description">Gibt Informationen über eine Datei zurück (Größe, Datum etc.).</span></li>
+                <li><span class="tool-name">create_directory</span> <span class="tool-description">Erstellt ein neues Verzeichnis.</span></li>
+                <li><span class="tool-name">delete_file</span> <span class="tool-description">Löscht eine Datei oder ein leeres Verzeichnis.</span></li>
+                <li><span class="tool-name">scan_folder</span> <span class="tool-description">Scannt einen Ordner rekursiv nach Dateien mit bestimmten Erweiterungen.</span></li>
+                <li><span class="tool-name">create_diagram</span> <span class="tool-description">Generiert Mermaid-Diagramme (Architecture, Flowchart, etc.).</span></li>
+            </ul>
+        </div>
+
+        <div class="tool-category">
+            <h3>🔍 Websuche und Scraping</h3>
+            <ul>
+                <li><span class="tool-name">web_scrape</span> <span class="tool-description">Scrapt eine Seite und gibt sauberes Markdown zurück.</span></li>
+                <li><span class="tool-name">deep_scrape</span> <span class="tool-description">Crawlt rekursiv, um alle Seiten einer Website zu durchsuchen.</span></li>
+                <li><span class="tool-name">duckduckgo_search</span> <span class="tool-description">Allgemeine Websuche mit DuckDuckGo.</span></li>
+                <li><span class="tool-name">duckduckgo_images</span> <span class="tool-description">Bildsuche mit DuckDuckGo.</span></li>
+                <li><span class="tool-name">tavily_search</span> <span class="tool-description">Websuche mit Tavily (API-Schlüssel nötig).</span></li>
+                <li><span class="tool-name">tavily_news</span> <span class="tool-description">Aktuelle Nachrichten über Tavily (API-Schlüssel nötig).</span></li>
+                <li><span class="tool-name">tavily_deep_search</span> <span class="tool-description">Tiefe Websuche mit Tavily (API-Schlüssel nötig).</span></li>
+            </ul>
+        </div>
+
+        <div class="tool-category">
+            <h3>🌐 Browser</h3>
+            <ul>
+                <li><span class="tool-name">browser_open</span> <span class="tool-description">Öffnet eine URL im Browser.</span></li>
+                <li><span class="tool-name">browser_search_products</span> <span class="tool-description">Sucht Produkte auf Amazon.</span></li>
+                <li><span class="tool-name">structured_snapshot</span> <span class="tool-description">Holt eine strukturierte Liste aller interaktiven Elemente auf einer Seite.</span></li>
+                <li><span class="tool-name">browser_click</span> <span class="tool-description">Klickt auf ein Element mittels CSS-Selektor.</span></li>
+                <li><span class="tool-name">browser_type</span> <span class="tool-description">Gibt Text in ein Eingabefeld ein.</span></li>
+                <li><span class="tool-name">browser_navigate</span> <span class="tool-description">Navigiert zwischen Seiten (vor/zurück/URL).</span></li>
+                <li><span class="tool-name">auto_click</span> <span class="tool-description">Klickt auf Text mit Selbstheilungs-Fallback.</span></li>
+                <li><span class="tool-name">browser_screenshot</span> <span class="tool-description">Macht einen Screenshot der aktuellen Ansicht.</span></li>
+                <li><span class="tool-name">browser_new_tab</span> <span class="tool-description">Öffnet einen neuen Tab (optional mit URL).</span></li>
+                <li><span class="tool-name">browser_switch_tab</span> <span class="tool-description">Wechselt zu einem Tab anhand seines Index.</span></li>
+                <li><span class="tool-name">browser_close_tab</span> <span class="tool-description">Schließt einen Tab.</span></li>
+                <li><span class="tool-name">browser_list_tabs</span> <span class="tool-description">Listet alle offenen Tabs auf.</span></li>
+                <li><span class="tool-name">browser_wait_for</span> <span class="tool-description">Wartet auf das Erscheinen eines Elements (CSS-Selektor).</span></li>
+                <li><span class="tool-name">browser_wait_for_load</span> <span class="tool-description">Wartet, bis eine Seite vollständig geladen ist.</span></li>
+            </ul>
+        </div>
+
+        <div class="tool-category">
+            <h3>📈 Trends und Infos</h3>
+            <ul>
+                <li><span class="tool-name">youtube_trending</span> <span class="tool-description">Sucht nach aktuellen Trending YouTube-Videos.</span></li>
+                <li><span class="tool-name">github_trending</span> <span class="tool-description">Holt Trending-Repositories von GitHub.</span></li>
+                <li><span class="tool-name">hackernews_trending</span> <span class="tool-description">Holt Trending-Artikel von Hacker News.</span></li>
+                <li><span class="tool-name">google_trends</span> <span class="tool-description">Holt Google Trends für spezifische Keywords.</span></li>
+                <li><span class="tool-name">reddit_trending</span> <span class="tool-description">Holt Trending-Posts von Reddit.</span></li>
+                <li><span class="tool-name">weather</span> <span class="tool-description">Holt Wetterdaten für einen bestimmten Ort.</span></li>
+                <li><span class="tool-name">imdb_search</span> <span class="tool-description">Sucht Filme auf IMDB.</span></li>
+                <li><span class="tool-name">news_headlines</span> <span class="tool-description">Holt aktuelle Nachrichten zu einem Topic.</span></li>
+            </ul>
+        </div>
+
+        <div class="tool-category">
+            <h3>🧠 Gedächtnis und Skills</h3>
+            <ul>
+                <li><span class="tool-name">save_memory</span> <span class="tool-description">Speichert eine Information dauerhaft im Langzeitgedächtnis.</span></li>
+                <li><span class="tool-name">search_memory</span> <span class="tool-description">Sucht in gespeicherten Erinnerungen (ohne Projektdateien, dafür search_rag).</span></li>
+                <li><span class="tool-name">list_memory</span> <span class="tool-description">Listet Erinnerungen mit IDs; Projektdateien nur als Anzahl.</span></li>
+                <li><span class="tool-name">get_memory</span> <span class="tool-description">Liefert eine einzelne Erinnerung vollständig anhand ihrer ID.</span></li>
+                <li><span class="tool-name">delete_memory</span> <span class="tool-description">Löscht einen spezifischen Erinnerungseintrag.</span></li>
+                <li><span class="tool-name">purge_memory</span> <span class="tool-description">Löscht gezielt Erinnerungen oder Quarantäne-Einträge.</span></li>
+                <li><span class="tool-name">learn_skill</span> <span class="tool-description">Trainiert V.I.N.C.E.N.T. manuell auf einen Tool-Aufruf.</span></li>
+                <li><span class="tool-name">list_skills</span> <span class="tool-description">Listet alle selbstgelernten Skills auf.</span></li>
+                <li><span class="tool-name">use_skill</span> <span class="tool-description">Führt einen Skill bei exaktem Keyword oder exakter ID aus, sonst nennt es ähnliche.</span></li>
+                <li><span class="tool-name">delete_skill</span> <span class="tool-description">Löscht einen gelernten Skill unwiderruflich.</span></li>
+                <li><span class="tool-name">approve_skill</span> <span class="tool-description">Bestätigt einen Skill-Vorschlag und macht daraus einen Skill.</span></li>
+                <li><span class="tool-name">reject_skill</span> <span class="tool-description">Verwirft einen Skill-Vorschlag.</span></li>
+                <li><span class="tool-name">review_learned_patterns</span> <span class="tool-description">Zeigt Skill-Vorschläge, die auf Bestätigung warten.</span></li>
+                <li><span class="tool-name">review_quarantine</span> <span class="tool-description">Listet Erinnerungen in Quarantäne (Ablauf nach 30 Tagen).</span></li>
+                <li><span class="tool-name">show_tool_usage</span> <span class="tool-description">Zeigt Statistiken zur Tool-Nutzung.</span></li>
+            </ul>
+        </div>
+
+        <div class="tool-category">
+            <h3>🔬 Code und Projektanalyse</h3>
+            <ul>
+                <li><span class="tool-name">run_python</span> <span class="tool-description">Reine Berechnungen in einer Sandbox, ohne Netz und Dateien. Nur unter Linux mit bubblewrap.</span></li>
+                <li><span class="tool-name">analyze_code</span> <span class="tool-description">Findet Refactoring-Kandidaten in einer Python-Datei (statische Analyse, führt nichts aus).</span></li>
+                <li><span class="tool-name">analyze_project</span> <span class="tool-description">Analysiert die Struktur und Abhängigkeiten eines Projekts.</span></li>
+                <li><span class="tool-name">add_project_to_rag</span> <span class="tool-description">Lädt ein Projekt in den RAG-Index für semantische Suche.</span></li>
+                <li><span class="tool-name">search_rag</span> <span class="tool-description">Durchsucht die geladenen Projektdateien (semantische Suche).</span></li>
+                <li><span class="tool-name">clear_project_rag</span> <span class="tool-description">Löscht den Projekt-RAG-Index.</span></li>
+            </ul>
+        </div>
+
+        <div class="tool-category">
+            <h3>⚙️ Befehle ausführen</h3>
+            <ul>
+                <li><span class="tool-name">run_command</span> <span class="tool-description">Führt erlaubte Befehle ohne Shell aus: ls, cat, mkdir, ffmpeg. npx nur, wenn eingeschaltet. Anfangs abgeschaltet.</span></li>
+            </ul>
+        </div>
+
+        <div class="tool-category">
+            <h3>ℹ️ Immer dabei</h3>
+            <ul>
+                <li><span class="tool-name">vincent_status</span> <span class="tool-description">Gibt den aktuellen Betriebszustand von V.I.N.C.E.N.T. zurück.</span></li>
+            </ul>
+        </div>
+    </div>
+</body>
+</html>
