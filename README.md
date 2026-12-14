@@ -6,7 +6,21 @@ Stammt aus [V.I.N.CENT](https://github.com/bagueDev/V.I.N.CENT), dort lief der S
 
 > **Vorsicht:** Ein Modell mit diesen Tools kann Dateien ändern und löschen und auf das Internet zugreifen. Gib unter `allowed_base` nur einen Ordner frei, in dem nichts Wichtiges liegt.
 
-## Start
+## Start mit Oberfläche
+
+```bash
+python3 vincent_admin.py
+```
+
+Die Verwaltung öffnet sich im Browser (`http://localhost:8001`) und braucht nur Python 3.10 oder neuer. Dort:
+
+1. **Pakete installieren** (einmalig, rund 1 GB). Für Browser- und Scraping-Tools zusätzlich **Browser installieren** (rund 500 MB).
+2. **Arbeitsordner** speichern.
+3. **Starten** und die angezeigte Adresse in deinem Programm als MCP-Server eintragen.
+
+Ctrl+C im Terminal beendet Verwaltung und Server.
+
+## Start ohne Oberfläche
 
 ```bash
 python3 -m venv venv
@@ -17,6 +31,8 @@ cp config.example.json config.json        # Arbeitsordner eintragen (voller Pfad
 ```
 
 Der Server läuft dann auf `http://127.0.0.1:8000/mcp` und ist nur vom eigenen Rechner erreichbar.
+
+Neben dem Arbeitsordner kann der Server immer auch in seinen eigenen Programmordner schreiben.
 
 ## Unterschiede auf dem Mac
 
