@@ -43,6 +43,7 @@ _RAG_BATCH = 100                # Chunks pro Schreibvorgang
 from mcp.server.fastmcp import FastMCP
 import json
 import shlex
+import re
 import command_guard
 import tool_groups
 import time
@@ -866,6 +867,10 @@ def _sync_browser_type(selector: str, text: str) -> str:
 
 def _sync_auto_click(text: str, url: str = None) -> str:
     """Auto-click with fallback."""
+    if url:
+        opened = _sync_browser_open(url)
+        if "❌" in opened[:200]:
+            return opened
     result = _send_browser_cmd("click", text=text)
     if result.get("status") == "ok":
         return f"✅ {result.get('message', 'Geklickt')}"
@@ -958,8 +963,8 @@ def browser_navigate(url: str, action: str = "goto") -> str:
 
 @mcp.tool()
 @_recorded("auto_click")
-def auto_click(text: str, url: str = "https://example.com") -> str:
-    """Clicks by text with self-healing fallback."""
+def auto_click(text: str, url: str = "") -> str:
+    """Klickt auf sichtbaren Text. Mit url wird diese Seite vorher geöffnet, sonst zählt die offene Seite."""
     try:
         return _sync_auto_click(text, url)
     except Exception as e:
@@ -1515,6 +1520,8 @@ def reject_skill(pattern_id: str) -> str:
         return "❌ Suggestions DB nicht verfügbar"
     
     try:
+        if not suggestions.get(ids=[pattern_id]).get("ids"):
+            return f"❌ Kein Vorschlag mit ID '{pattern_id}' gefunden"
         suggestions.delete(ids=[pattern_id])
         return f"✅ Vorschlag verworfen: {pattern_id}"
     except Exception as e:
@@ -2709,7 +2716,7 @@ def google_trends(keywords: str = "", country: str = "DE") -> str:
 
 @mcp.tool()
 def reddit_trending(subreddit: str = "popular", limit: int = 10) -> str:
-    """Holt trending Reddit Posts via DuckDuckGo Suche (umgeht 403-Fehler).
+    """Sucht Reddit-Seiten per Websuche. Das ist nicht die aktuelle Rangliste: Reddit gibt sie nur mit Anmeldung heraus.
     
     Args:
         subreddit: Subreddit (Standard: "popular")
@@ -2731,7 +2738,7 @@ def reddit_trending(subreddit: str = "popular", limit: int = 10) -> str:
         if not results:
             return f"❌ Keine aktuellen Trends für r/{subreddit} über Suche gefunden."
             
-        output = [f"🤖 **Reddit Trends: r/{subreddit}** (via DDG-Suche)\n"]
+        output = [f"🤖 **Reddit r/{subreddit}** (Websuche, nicht die aktuelle Rangliste)\n"]
         for i, r in enumerate(results, 1):
             title = r.get("title", "?").replace(f" : r/{subreddit}", "").replace(" - Reddit", "")
             snippet = r.get("body", "")[:150]
@@ -2745,7 +2752,7 @@ def reddit_trending(subreddit: str = "popular", limit: int = 10) -> str:
         return _wrap_untrusted("reddit_trending:" + subreddit, result_str)
     except Exception as e:
         _record_tool_call("reddit_trending", {"subreddit": subreddit, "limit": limit}, False, str(e))
-        return f"❌ Reddit Fehler (Suche): {str(e)}"
+        return f"❌ Die Websuche hat zu r/{subreddit} nichts geliefert: {str(e)}"
 
 @mcp.tool()
 def weather(location: str, days: int = 3) -> str:
@@ -3144,196 +3151,11 @@ def create_diagram(
         if not is_write_allowed(save_to):
             return f"❌ Zugriff verweigert: {save_to}"
     
-    type_prompts = {
-        "architecture": """Generate a Mermaid architecture diagram for: {description}
-
-IMPORTANT RULES:
-- Start with 'architecture' keyword (NOT 'archDiagram')
-- Use square brackets [Component] for components
-- Use --> for connections
-- NO semicolons at line ends
-- NO JavaScript comments like /* */
-
-Format:
-architecture
-  direction LR
-  [Web UI] --> [API Gateway]
-  [API Gateway] --> [Backend]""",
-        
-        "workflow": """Generate a Mermaid flowchart diagram for the workflow: {description}
-
-IMPORTANT RULES:
-- Start with 'flowchart TD' (top-down)
-- Use square brackets [Step description] for process nodes
-- Use curly brackets {Question} for decision nodes
-- Use --> for arrows
-- Use --> |label| for labeled paths
-- NO semicolons at line ends
-- NO JavaScript comments like /* */
-
-Format:
-flowchart TD
-    A[Start] --> B{Question}
-    B --> |yes| C[Process]
-    B --> |no| D[Other]""",
-        
-        "flowchart": """Generate a Mermaid flowchart with decision logic: {description}
-
-IMPORTANT RULES:
-- Start with 'flowchart TD' or 'flowchart LR'
-- Use {{}} for decision diamonds
-- Use --> |yes/no| for branching paths
-- NO semicolons at line ends
-- NO comments
-
-Format:
-flowchart TD
-    A --> B{{Is valid?}}
-    B --> |yes| C[OK]
-    B --> |no| D[Error]""",
-        
-        "sequence": """Generate a Mermaid sequence diagram: {description}
-
-IMPORTANT RULES:
-- Start with 'sequenceDiagram'
-- Use 'participant X as Name' for participants
-- Use ->> for solid arrows
-- Use -->> for dotted arrows
-- NO semicolons at line ends
-
-Format:
-sequenceDiagram
-  participant U as User
-  participant J as V.I.N.C.E.N.T.
-  U->>J: Request
-  J-->>U: Response""",
-        
-        "timeline": """Generate a Mermaid timeline diagram: {description}
-
-IMPORTANT RULES:
-- Start with 'timeline'
-- Use 'title' for the title
-- Use 'period : event' format
-- NO semicolons at line ends
-
-Format:
-timeline
-  title Project Timeline
-  2024-01 : Start
-  2024-06 : Milestone""",
-        
-        "prices": """Generate a Mermaid flowchart for pricing tiers: {description}
-
-IMPORTANT RULES:
-- Start with 'flowchart LR'
-- Use [Tier $Price] format
-- Use --> for progression
-- NO semicolons at line ends
-
-Format:
-flowchart LR
-    A[Basic $10] --> B[Pro $20] --> C[Enterprise $50]""",
-        
-        "mindmap": """Generate a Mermaid mindmap diagram: {description}
-        
-IMPORTANT RULES:
-- Start with 'mindmap'
-- Use 'root' for central idea
-- Indent sub-items with spaces
-- NO semicolons at line ends
-
-Format:
-mindmap
-  root((Central Topic))
-    Branch 1
-      Detail A
-      Detail B
-    Branch 2""",
-        
-        "pie": """Generate a Mermaid pie chart: {description}
-
-IMPORTANT RULES:
-- Start with 'pie title TITLE'
-- Use '"LABEL" : VALUE' format (quotes around labels)
-- NO semicolons at line ends
-- Values must be numbers
-
-Format:
-pie title YouTube Performance
-    "Gaming" : 45
-    "macOS" : 25
-    "Linux" : 30""",
-        
-        "gantt": """Generate a Mermaid gantt chart for project planning: {description}
-
-IMPORTANT RULES:
-- Start with 'gantt'
-- Use 'title' for the title
-- Use 'section' for sections
-- Use 'TASK_NAME : crit, YYYY-MM-DD, Nd' format
-- NO semicolons at line ends
-
-Format:
-gantt
-    title Project Timeline
-    dateFormat YYYY-MM-DD
-    section Phase 1
-    Task 1 : a1, 2024-01-01, 30d
-    section Phase 2
-    Task 2 : a2, after a1, 20d""",
-        
-        "state": """Generate a Mermaid state diagram: {description}
-
-IMPORTANT RULES:
-- Start with 'stateDiagram-v2'
-- Use '[*] --> StateName' for start
-- Use 'StateName --> [*]' for end
-- NO semicolons at line ends
-
-Format:
-stateDiagram-v2
-    [*] --> Idle
-    Idle --> Processing : Start
-    Processing --> Success : OK
-    Processing --> Error : Fail
-    Success --> [*]
-    Error --> Idle : Retry""",
-        
-        "journey": """Generate a Mermaid user journey: {description}
-
-IMPORTANT RULES:
-- Start with 'journey'
-- Use 'title' for the title
-- Use 'section SectionName' for sections
-- Use 'Task : N : Person' format (N = score 1-5)
-- NO semicolons at line ends
-
-Format:
-journey
-    title User Journey
-    section Visit
-      Page Load : 5 : User
-      Browse : 4 : User
-    section Buy
-      Add to Cart : 3 : User
-      Checkout : 2 : User""",
-        
-        "git": """Generate a Mermaid git graph: {description}
-
-IMPORTANT RULES:
-- Start with 'gitGraph'
-- Use 'commit' for commits
-- Use 'branch BRANCH_NAME' for branches
-- NO semicolons at line ends
-
-Format:
-gitGraph
-    commit
-    branch develop
-    checkout develop
-    commit
-    checkout main
-    merge develop"""
+    # nur die erste Zeile vorgeben: Beispiele im Prompt schreiben kleine Modelle einfach ab
+    type_headers = {
+        "architecture": "flowchart LR", "workflow": "flowchart TD", "flowchart": "flowchart TD",
+        "sequence": "sequenceDiagram", "timeline": "timeline", "prices": "pie", "mindmap": "mindmap",
+        "pie": "pie", "gantt": "gantt", "state": "stateDiagram-v2", "journey": "journey", "git": "gitGraph",
     }
     
     # Predefined diagrams for common use cases
@@ -3369,18 +3191,20 @@ gitGraph
         mermaid_code = predefined.get("weather", "")
     elif "jarvis" in desc_lower and ("architektur" in desc_lower or "system" in desc_lower):
         mermaid_code = predefined.get("jarvis", "")
-    elif diagram_type not in type_prompts:
-        available = ", ".join(type_prompts.keys())
+    elif diagram_type not in type_headers:
+        available = ", ".join(type_headers.keys())
         return f"❌ Unbekannter Diagramm-Typ: {diagram_type}\nVerfügbare Typen: {available}"
     else:
-        prompt = type_prompts[diagram_type].format(description=description)
+        prompt = (f"Generate a Mermaid {diagram_type} diagram: {description}\n\n"
+                  f"Start with '{type_headers[diagram_type]}'. No semicolons, no comments. "
+                  "Reply with the Mermaid code only.")
         try:
             resp = requests.post("http://127.0.0.1:8080/v1/chat/completions", json={
                 "model": "model",
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.3,
-                "max_tokens": 1024
-            }, timeout=120)
+                "max_tokens": 4096  # denkende Modelle verbrauchen viel, bevor der Code kommt
+            }, timeout=300)
             resp.raise_for_status()
             mermaid_code = resp.json()["choices"][0]["message"]["content"].strip()
         except requests.exceptions.ConnectionError:
@@ -3391,7 +3215,7 @@ gitGraph
     # Clean up common syntax errors
     mermaid_code = mermaid_code.strip()
     if mermaid_code.startswith("```mermaid"):
-        mermaid_code = mermaid_code[9:]
+        mermaid_code = mermaid_code[len("```mermaid"):]
     if mermaid_code.startswith("```"):
         mermaid_code = mermaid_code[3:]
     if mermaid_code.endswith("```"):

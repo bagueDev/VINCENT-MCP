@@ -303,51 +303,23 @@ def cmd_search_products(query, limit=10):
     
     products = []
     
-    # Try different selectors for product elements
-    selectors = [
-        "[data-component-type='s-search-result']",
-        ".s-result-item",
-        "div[data-asin]"
-    ]
-    
-    for sel in selectors:
-        items = page.query_selector_all(sel)
-        if items:
-            for item in items[:limit]:
-                try:
-                    # Try to get title from h2
-                    h2 = item.query_selector("h2 a")
-                    name = h2.inner_text().strip() if h2 else ""
-                    
-                    # Try to get URL from anchor
-                    url = ""
-                    if h2:
-                        url = h2.get_attribute("href")
-                        if url and not url.startswith("http"):
-                            url = "https://www.amazon.de" + url
-                    
-                    # Try to get price
-                    price_elem = item.query_selector(".a-price-whole")
-                    price = price_elem.inner_text().strip() if price_elem else "?"
-                    
-                    if name and len(name) > 3:
-                        products.append({"name": name[:80], "price": price, "url": url})
-                except:
-                    pass
-            
-            if products:
-                break
-    
-    if not products:
-        # Fallback: just get any price and use as placeholder
-        prices = page.query_selector_all(".a-price-whole")
-        for i, p in enumerate(prices[:limit]):
-            try:
-                price = p.inner_text().strip().replace('\n', '')
-                if price:
-                    products.append({"name": f"Ergebnis {i+1}", "price": price})
-            except:
-                pass
+    for item in page.query_selector_all("[data-component-type='s-search-result']"):
+        if len(products) >= int(limit):
+            break
+        try:
+            title = item.query_selector("h2")
+            name = title.inner_text().strip() if title else ""
+            if len(name) <= 3:
+                continue
+            link = item.query_selector("a[href*='/dp/']")
+            url = (link.get_attribute("href") or "") if link else ""
+            if url and not url.startswith("http"):
+                url = "https://www.amazon.de" + url.split("/ref=")[0]
+            price = item.query_selector(".a-price .a-offscreen")
+            price = price.text_content().replace("\xa0", " ").strip() if price else "?"
+            products.append({"name": name[:80], "price": price, "url": url})
+        except Exception:
+            pass
     
     return {"status": "ok", "products": products[:limit], "query": query, "total_tabs": len(_pages)}
 
