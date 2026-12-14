@@ -23,8 +23,9 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SERVER_SCRIPT = os.path.join(BASE_DIR, "VINCENT_MCP.py")
 REQUIREMENTS = os.path.join(BASE_DIR, "requirements.txt")
 TOOLS_PAGE = os.path.join(BASE_DIR, "tools.html")
-CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
-VENV_DIR = os.path.join(BASE_DIR, "venv")
+DATA_DIR = os.environ.get("VINCENT_DATA_DIR") or BASE_DIR      # die Mac-App legt die Daten außerhalb ab
+CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
+VENV_DIR = os.path.join(DATA_DIR, "venv")
 VENV_PYTHON = os.path.join(VENV_DIR, "bin", "python")
 ADMIN_PORT = int(os.environ.get("VINCENT_ADMIN_PORT", "8001"))
 DEFAULT_MCP_PORT = 8000
@@ -116,7 +117,7 @@ def port_in_use(port):
 
 def start_process(cmd):
     """Eigene Prozessgruppe: so lassen sich auch Unterprozesse (Browser) sicher mit beenden."""
-    proc = subprocess.Popen(cmd, cwd=BASE_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    proc = subprocess.Popen(cmd, cwd=DATA_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             stdin=subprocess.DEVNULL, start_new_session=True, text=True, errors="replace",
                             env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONUTF8="1",
                                      VINCENT_ACTIVITY=ACTIVITY_MARKER))
@@ -177,7 +178,8 @@ def install_packages():
         return "Python %d.%d oder neuer wird gebraucht, gefunden: %s" % (*MIN_PYTHON, sys.version.split()[0])
     if server is not None and server.poll() is None:
         return "Bitte zuerst den Server stoppen."
-    commands = [] if os.path.exists(VENV_PYTHON) else [[sys.executable, "-m", "venv", VENV_DIR]]
+    # --clear: ein halbes oder verwaistes venv (Python wurde verschoben) neu anlegen
+    commands = [] if os.path.exists(VENV_PYTHON) else [[sys.executable, "-m", "venv", "--clear", VENV_DIR]]
     commands.append([VENV_PYTHON, "-m", "pip", "install", "--disable-pip-version-check",
                      "--progress-bar", "off", "-r", REQUIREMENTS])
     return run_task("Pakete installieren", commands, check_packages)
@@ -203,8 +205,9 @@ def save_settings(data):
     home = os.path.realpath(os.path.expanduser("~"))
     if os.path.commonpath([home, path]) == path:
         return "Der Arbeitsordner darf nicht dein Benutzerordner oder ein Ordner darüber sein."
-    if os.path.commonpath([BASE_DIR, path]) in (BASE_DIR, path):
-        return "Der Arbeitsordner darf nicht den Ordner des Servers enthalten oder darin liegen."
+    for own in (BASE_DIR, DATA_DIR):
+        if os.path.commonpath([own, path]) in (own, path):
+            return "Der Arbeitsordner darf nicht den Ordner des Servers enthalten oder darin liegen."
     try:
         os.makedirs(path, exist_ok=True)
     except OSError as e:
@@ -381,7 +384,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
       <div class="info" style="margin:10px 0 0">Braucht Internet. Pakete rund 1 GB, Browser rund 500 MB.</div>
     </div></details>
     <details data-key="settings" open><summary><span class="grow">Ordner und Port</span><span class="badge" id="sumSettings">…</span></summary><div class="body">
-      <label for="workspace">ARBEITSORDNER</label><input id="workspace">
+      <label for="workspace">ARBEITSORDNER</label><input id="workspace"><div class="row" id="pickRow" hidden><button id="btnPick">Ordner wählen…</button></div>
       <label for="port">PORT</label><input id="port" type="number">
       <div class="row"><button id="btnSave">Speichern</button></div>
       <div class="info" style="margin:10px 0 0">Hier dürfen die Datei-Tools lesen, schreiben und löschen. Wähle einen Ordner, in dem nichts Wichtiges liegt. Den Programmordner des Servers können sie nur lesen.</div>
@@ -553,6 +556,10 @@ $('btnSave').onclick = async () => {
   if (await post('/api/settings', {workspace: $('workspace').value, port: $('port').value})) filled = false;
   update();
 };
+// Nur in der Mac-App: der Ordner-Dialog des Systems
+const picker = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pickFolder;
+if (picker) { $('pickRow').hidden = false; $('btnPick').onclick = () => picker.postMessage(''); }
+function nativeFolderPicked(path) { $('workspace').value = path; }
 $('btnCopy').onclick = () => { $('url').select(); navigator.clipboard.writeText($('url').value); };
 update();
 setInterval(update, 1000);
@@ -615,7 +622,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.reply(200, {"ok": not error, "error": error})
 
 
+def watch_parent(pid):
+    """Mac-App: stirbt das Fenster ohne Abschied, trotzdem alles beenden."""
+    while os.getppid() == pid:
+        time.sleep(1)
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
 def main():
+    os.makedirs(DATA_DIR, exist_ok=True)
     url = "http://localhost:%d" % ADMIN_PORT
     try:
         httpd = http.server.ThreadingHTTPServer(("127.0.0.1", ADMIN_PORT), Handler)
@@ -628,6 +643,9 @@ def main():
     signal.signal(signal.SIGTERM, interrupt)
     signal.signal(signal.SIGHUP, interrupt)
     threading.Thread(target=check_packages, daemon=True).start()
+    parent = os.environ.get("VINCENT_PARENT_PID", "")
+    if parent.isdigit():
+        threading.Thread(target=watch_parent, args=(int(parent),), daemon=True).start()
     print("V.I.N.C.E.N.T. Verwaltung  ->  %s\nCtrl+C beendet sie und den MCP-Server." % url)
     if not os.environ.get("VINCENT_NO_BROWSER"):
         threading.Timer(0.8, webbrowser.open, (url,)).start()

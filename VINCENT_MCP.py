@@ -33,7 +33,10 @@ if sys.platform == "darwin" and not os.environ.get("SSL_CERT_FILE"):
 # Pfad zum Jarvis-Verzeichnis hinzufügen
 JARVIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, JARVIS_DIR)
-CHROMA_DIR = os.path.join(JARVIS_DIR, ".chroma")
+# Einstellungen und Gedächtnis: normal im Programmordner, in der Mac-App außerhalb davon
+DATA_DIR = os.environ.get("VINCENT_DATA_DIR") or JARVIS_DIR
+CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
+CHROMA_DIR = os.path.join(DATA_DIR, ".chroma")
 
 # Projekt-RAG
 _RAG_CHUNK_CHARS = 500
@@ -61,7 +64,7 @@ def _load_allowed_paths() -> list:
     """Lädt erlaubte Pfade aus config.json + JARVIS_DIR als Fallback."""
     allowed = []
     try:
-        config_path = os.path.join(JARVIS_DIR, "config.json")
+        config_path = CONFIG_FILE
         if os.path.exists(config_path):
             with open(config_path, "r") as f:
                 config = json.load(f)
@@ -93,7 +96,7 @@ def get_workspace_dir() -> str:
     """Lädt den aktuellen Workspace-Pfad aus der Config."""
     workspace = os.getcwd()
     try:
-        config_path = os.path.join(JARVIS_DIR, "config.json")
+        config_path = CONFIG_FILE
         if os.path.exists(config_path):
             with open(config_path, "r") as f:
                 config = json.load(f)
@@ -130,7 +133,7 @@ def is_path_allowed(path: str) -> bool:
 
 def _read_config() -> dict:
     try:
-        with open(os.path.join(JARVIS_DIR, "config.json"), "r", encoding="utf-8") as f:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             config = json.load(f)
         return config if isinstance(config, dict) else {}
     except (OSError, ValueError):
@@ -152,12 +155,12 @@ def _inside(path: str, folder: str) -> bool:
         current = parent
 
 def is_write_allowed(path: str) -> bool:
-    """Wie is_path_allowed, aber der Programmordner des Servers ist schreibgeschützt: sonst könnte ein
+    """Wie is_path_allowed, aber Programm- und Datenordner des Servers sind schreibgeschützt: sonst könnte ein
     Modell config.json (eigene Freigaben) oder den Code ändern. Auch Ordner darüber zählen, damit
     er nicht mitgelöscht wird."""
     if not is_path_allowed(path):
         return False
-    return not path or not (_inside(path, JARVIS_DIR) or _inside(JARVIS_DIR, path))
+    return not path or not any(_inside(path, own) or _inside(own, path) for own in (JARVIS_DIR, DATA_DIR))
 
 def _recorded(tool_name: str):
     """Decorator: zeichnet Tool-Aufrufe automatisch für Self-Learning auf."""
@@ -621,7 +624,7 @@ def _is_expired_meta(meta: dict) -> bool:
 def _scrape_timeout(key: str, default: int) -> int:
     """Zeitlimit in Sekunden aus config.json, sonst default."""
     try:
-        with open(os.path.join(JARVIS_DIR, "config.json"), "r") as f:
+        with open(CONFIG_FILE, "r") as f:
             return max(1, int(json.load(f).get(key, default)))
     except Exception:
         return default
@@ -763,7 +766,7 @@ def _get_browser_subprocess():
     global _browser_subprocess
     if _browser_subprocess is None or _browser_subprocess.poll() is not None:
         _browser_subprocess = Popen(
-            [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'browser_subprocess.py')],
+            [sys.executable, '-B', os.path.join(JARVIS_DIR, 'browser_subprocess.py')],
             stdin=PIPE, stdout=PIPE, stderr=PIPE,
             text=True, bufsize=1
         )
@@ -1917,8 +1920,7 @@ def save_memory(fact: str, importance: str = "normal", source: str = "user") -> 
             return f"❌ Fakt zu groß ({len(fact)} Zeichen). Maximal 2000 Zeichen pro Aufruf."
 
         if _memory_collection is None:
-            base_dir = os.path.dirname(os.path.abspath(__file__))
-            chroma_dir = os.path.join(base_dir, ".chroma")
+            chroma_dir = CHROMA_DIR
             _chroma_client = chromadb.PersistentClient(path=chroma_dir)
             _memory_collection = _chroma_client.get_or_create_collection(name="jarvis_memory")
 
@@ -1978,8 +1980,7 @@ def search_memory(query: str, limit: int = 5) -> str:
         import os
         
         if _memory_collection is None:
-            base_dir = os.path.dirname(os.path.abspath(__file__))
-            chroma_dir = os.path.join(base_dir, ".chroma")
+            chroma_dir = CHROMA_DIR
             _chroma_client = chromadb.PersistentClient(path=chroma_dir)
             _memory_collection = _chroma_client.get_or_create_collection(name="jarvis_memory")
         
@@ -2278,7 +2279,7 @@ def add_project_to_rag(root_path: str = None, filepath: str = None, path: str = 
             collection.delete(where={"source": "project"})
 
         # config.json von V.I.N.C.E.N.T. enthält API-Keys und kommt nie in den Index
-        own_config = os.path.realpath(os.path.join(JARVIS_DIR, "config.json"))
+        own_config = os.path.realpath(CONFIG_FILE)
         files = changed = chunks = skipped = unchecked = 0
         truncated, failed = [], []
         for dirpath, dirnames, filenames in os.walk(actual_path):
@@ -2911,7 +2912,7 @@ def _load_tavily_key():
     if env_key:
         return env_key
     # 2. Fallback to config.json
-    config_path = os.path.join(os.path.dirname(__file__), "config.json")
+    config_path = CONFIG_FILE
     try:
         with open(config_path) as f:
             key = json.load(f).get("tavily_api_key")
@@ -2920,7 +2921,7 @@ def _load_tavily_key():
     except Exception:
         pass
     # 3. Try .env file
-    dotenv_path = os.path.join(os.path.dirname(__file__), ".env")
+    dotenv_path = os.path.join(DATA_DIR, ".env")
     try:
         with open(dotenv_path) as f:
             for line in f:
@@ -3255,7 +3256,7 @@ def run_command(
         # ffmpeg, mkdir und npx schreiben ins Arbeitsverzeichnis, auch ohne Pfadangabe
         # Das Arbeitsverzeichnis darf über dem Programmordner liegen (die Ziele werden einzeln geprüft),
         # aber zum Schreiben nicht darin
-        if (workdir or not reading) and (not is_path_allowed(cwd) or (not reading and _inside(cwd, JARVIS_DIR))):
+        if (workdir or not reading) and (not is_path_allowed(cwd) or (not reading and (_inside(cwd, JARVIS_DIR) or _inside(cwd, DATA_DIR)))):
             return f"❌ Zugriff verweigert: {cwd} ist nicht in den erlaubten Pfaden"
         parts, blocked = command_guard.check_args(
             parts, cwd, allowed, protected=(get_workspace_dir(),))
@@ -3381,7 +3382,7 @@ def vincent_tools_resource() -> str:
 def _load_mcp_port(default=8000) -> int:
     """Liest mcp_port aus config.json, Fallback default."""
     try:
-        config_path = os.path.join(JARVIS_DIR, "config.json")
+        config_path = CONFIG_FILE
         if os.path.exists(config_path):
             with open(config_path, "r") as f:
                 port = json.load(f).get("mcp_port", default)

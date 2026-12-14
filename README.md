@@ -12,6 +12,21 @@ Alle Tools: [TOOLS.md](TOOLS.md), als formatierte Seite auch in `tools.html` (na
 
 **Du hattest den Server aus V.I.N.CENT?** Kopiere `config.json` und den Ordner `.chroma` (Gedächtnis und Skills) hierher.
 
+## Als Mac-App (Apple Silicon)
+
+Eigenes Fenster statt Terminal und Browser, Python ist eingebaut. Selbst bauen (braucht die Command Line Tools):
+
+```bash
+./app/build_app.sh
+```
+
+Danach `dist/VINCENT-1.0.0.dmg` öffnen und die App in den Programme-Ordner ziehen.
+
+- **Erster Start:** Die App ist nicht von Apple notarisiert. macOS blockiert sie zunächst; freigeben unter Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.
+- **Einrichtung:** Pakete (rund 1 GB) und Tool-Browser (rund 500 MB) in der App per Knopf laden.
+- **Daten:** Einstellungen, Gedächtnis, Skills und Pakete liegen in `~/Library/Application Support/VINCENT`. Die Datei-Tools kommen dort nicht hin.
+- **Beenden:** Fenster schließen stoppt auch den MCP-Server.
+
 ## Start mit Oberfläche
 
 ```bash
