@@ -1,3 +1,5 @@
+<p align="center"><img src="app/icon-1024.png" width="160" alt="V.I.N.C.E.N.T. App-Icon"></p>
+
 # V.I.N.C.E.N.T. MCP Server
 
 Werkzeuge für lokale Sprachmodelle über das [Model Context Protocol](https://modelcontextprotocol.io): Dateien, Web-Suche, Browser, Gedächtnis, Trends und mehr. Für macOS und Linux.
