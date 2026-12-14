@@ -294,7 +294,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
   <label for="port">PORT</label>
   <input id="port" type="number">
   <div class="row"><button id="btnSave">Speichern</button></div>
-  <div class="hint">Wähle einen Ordner, in dem nichts Wichtiges liegt. Zusätzlich kann der Server immer in seinen eigenen Programmordner schreiben.</div>
+  <div class="hint">Wähle einen Ordner, in dem nichts Wichtiges liegt. Den Programmordner des Servers können die Datei-Tools nur lesen.</div>
 </section>
 
 <section><h2>LOG</h2><pre id="log"></pre></section>

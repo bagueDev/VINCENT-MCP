@@ -125,6 +125,29 @@ def is_path_allowed(path: str) -> bool:
             continue
     return False
 
+def _inside(path: str, folder: str) -> bool:
+    """Liegt path in folder (oder ist es folder)? Vergleicht die Ordner selbst, nicht die Schreibweise:
+    macOS unterscheidet Groß- und Kleinschreibung nicht, ein Textvergleich ließe sich so umgehen."""
+    current = os.path.abspath(os.path.realpath(path))
+    while True:
+        try:
+            if os.path.samefile(current, folder):
+                return True
+        except OSError:
+            pass
+        parent = os.path.dirname(current)
+        if parent == current:
+            return False
+        current = parent
+
+def is_write_allowed(path: str) -> bool:
+    """Wie is_path_allowed, aber der Programmordner des Servers ist schreibgeschützt: sonst könnte ein
+    Modell config.json (eigene Freigaben) oder den Code ändern. Auch Ordner darüber zählen, damit
+    er nicht mitgelöscht wird."""
+    if not is_path_allowed(path):
+        return False
+    return not path or not (_inside(path, JARVIS_DIR) or _inside(JARVIS_DIR, path))
+
 def _recorded(tool_name: str):
     """Decorator: zeichnet Tool-Aufrufe automatisch für Self-Learning auf."""
     def decorator(func):
@@ -230,7 +253,7 @@ def write_file(filepath: str = None, path: str = None, content: str = "", base64
     if not actual_path:
         return "❌ Fehler: 'filepath' oder 'path' Parameter erforderlich"
     
-    if not is_path_allowed(actual_path):
+    if not is_write_allowed(actual_path):
         return f"❌ Zugriff verweigert: {actual_path}"
     
     try:
@@ -273,7 +296,7 @@ def append_to_file(filepath: str = None, path: str = None, content: str = "", ba
     if not actual_path:
         return "❌ Fehler: 'filepath' oder 'path' Parameter erforderlich"
     
-    if not is_path_allowed(actual_path):
+    if not is_write_allowed(actual_path):
         return f"❌ Zugriff verweigert: {actual_path}"
     
     if not os.path.exists(actual_path):
@@ -450,7 +473,7 @@ def create_directory(filepath: str = None, path: str = None) -> str:
     if not actual_path:
         return "❌ Fehler: 'filepath' oder 'path' Parameter erforderlich"
     
-    if not is_path_allowed(actual_path):
+    if not is_write_allowed(actual_path):
         return f"❌ Zugriff verweigert: {actual_path}"
     
     try:
@@ -468,7 +491,7 @@ def delete_file(filepath: str = None, path: str = None, force: bool = False) -> 
     if not actual_path:
         return "❌ Fehler: 'filepath' oder 'path' Parameter erforderlich"
     
-    if not is_path_allowed(actual_path):
+    if not is_write_allowed(actual_path):
         return f"❌ Zugriff verweigert: {actual_path}"
     
     try:
@@ -943,7 +966,7 @@ def browser_screenshot(filepath: str = None, path: str = "screenshot.png") -> st
         path: Alternativer Parametername (für Abwärtskompatibilität, Standard: screenshot.png)
     """
     actual_path = os.path.realpath(resolve_path(filepath or path))
-    if not is_path_allowed(actual_path):
+    if not is_write_allowed(actual_path):
         return f"❌ Zugriff verweigert: {actual_path}"
     if not actual_path.lower().endswith((".png", ".jpg", ".jpeg")):
         return "❌ Fehler: Screenshot nur als .png, .jpg oder .jpeg speichern"
@@ -2310,7 +2333,7 @@ def patch_file(file_path: str = None, filepath: str = None, path: str = None, st
     if not actual_path:
         return "❌ Fehler: 'file_path', 'filepath' oder 'path' Parameter erforderlich"
     
-    if not is_path_allowed(actual_path):
+    if not is_write_allowed(actual_path):
         return f"❌ Zugriff verweigert: {actual_path}"
     if not os.path.isfile(actual_path):
         return f"❌ Datei nicht gefunden: {actual_path}"
@@ -3104,7 +3127,7 @@ def create_diagram(
     # Pfad prüfen, bevor das Modell gefragt wird
     if save_to:
         save_to = resolve_path(save_to)
-        if not is_path_allowed(save_to):
+        if not is_write_allowed(save_to):
             return f"❌ Zugriff verweigert: {save_to}"
     
     type_prompts = {
@@ -3425,10 +3448,15 @@ def run_command(
         timeout = 120
     try:
         cwd = os.path.abspath(workdir) if workdir else get_workspace_dir()
-        if workdir and not is_path_allowed(cwd):
+        reading = parts[0] in ("ls", "cat")
+        allowed = is_path_allowed if reading else is_write_allowed
+        # ffmpeg, mkdir und npx schreiben ins Arbeitsverzeichnis, auch ohne Pfadangabe
+        # Das Arbeitsverzeichnis darf über dem Programmordner liegen (die Ziele werden einzeln geprüft),
+        # aber zum Schreiben nicht darin
+        if (workdir or not reading) and (not is_path_allowed(cwd) or (not reading and _inside(cwd, JARVIS_DIR))):
             return f"❌ Zugriff verweigert: {cwd} ist nicht in den erlaubten Pfaden"
         parts, blocked = command_guard.check_args(
-            parts, cwd, is_path_allowed, protected=(get_workspace_dir(),))
+            parts, cwd, allowed, protected=(get_workspace_dir(),))
         if blocked:
             return blocked
         run_env = os.environ.copy()
