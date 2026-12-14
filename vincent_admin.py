@@ -16,6 +16,8 @@ import time
 import webbrowser
 from collections import deque
 
+import tool_groups
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SERVER_SCRIPT = os.path.join(BASE_DIR, "VINCENT_MCP.py")
 REQUIREMENTS = os.path.join(BASE_DIR, "requirements.txt")
@@ -172,9 +174,23 @@ def save_settings(data):
         return "Der Arbeitsordner darf nicht den Ordner des Servers enthalten oder darin liegen."
     try:
         os.makedirs(path, exist_ok=True)
+    except OSError as e:
+        return "Speichern fehlgeschlagen: " + str(e)
+    return update_config({"mcp_port": port, "allowed_base": path})     # der Server versteht kein "~"
+
+
+def save_tools(data):
+    groups = data.get("groups")
+    keys = [g[0] for g in tool_groups.GROUPS]
+    if not isinstance(groups, dict) or set(groups) != set(keys) or not all(isinstance(v, bool) for v in groups.values()):
+        return "Ungültige Auswahl."
+    return update_config({"disabled_groups": [k for k in keys if not groups[k]], "allow_npx": data.get("npx") is True})
+
+
+def update_config(changes):
+    try:
         cfg = load_config()
-        cfg["mcp_port"] = port
-        cfg["allowed_base"] = path          # der Server versteht kein "~"
+        cfg.update(changes)
         tmp = CONFIG_PATH + ".tmp"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # kann API-Schlüssel enthalten
         with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -241,6 +257,9 @@ def state(since):
         count = log_count
     return {"status": status, "packages": packages_ok, "browser": browser_installed(), "task": task_name,
             "port": port, "url": "http://127.0.0.1:%d/mcp" % port,
+            "groups": [{"key": k, "name": n, "info": i, "count": len(t), "on": k not in tool_groups.disabled_groups(cfg)}
+                       for k, n, i, t in tool_groups.GROUPS],
+            "npx": tool_groups.npx_allowed(cfg),
             "workspace": cfg.get("allowed_base") or DEFAULT_WORKSPACE, "configured": bool(cfg.get("allowed_base")),
             "log": lines, "next": count}
 
@@ -269,6 +288,10 @@ button:disabled{opacity:.35;cursor:default}
 .dot.running{background:var(--ok)}.dot.starting{background:#f5c542}.dot.crashed,.dot.external{background:var(--accent)}
 .ok{color:var(--ok)}.miss{color:var(--accent)}.hint{color:var(--dim);font-size:12px;margin-top:10px}
 #msg{color:var(--accent);min-height:21px;margin-bottom:8px}
+.tool{display:flex;gap:12px;align-items:flex-start;padding:8px 0;cursor:pointer;color:var(--text);font-size:14px;letter-spacing:0;margin:0}
+.tool input{width:16px;height:16px;flex:none;margin-top:2px;accent-color:var(--ok)}
+.tool small{display:block;color:var(--dim);font-size:11px}
+.tool.sub-tool{margin-left:28px}
 pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;height:260px;overflow:auto;font-size:11px;white-space:pre-wrap;word-break:break-all}
 </style></head><body><main>
 <h1>V.I.N.C.E.N.T.</h1>
@@ -297,11 +320,16 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
   <div class="hint">Wähle einen Ordner, in dem nichts Wichtiges liegt. Den Programmordner des Servers können die Datei-Tools nur lesen.</div>
 </section>
 
+<section><h2>TOOLS</h2>
+  <div id="tools"></div>
+  <div class="hint">Abgeschaltete Tools bekommt das Modell gar nicht angeboten. Änderungen gelten nach einem Neustart des Servers.</div>
+</section>
+
 <section><h2>LOG</h2><pre id="log"></pre></section>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-let next = 0, filled = false;
+let next = 0, filled = false, toolsShown = '';
 const STATUS = {stopped:'Gestoppt', starting:'Startet…', running:'Läuft', crashed:'Unerwartet beendet – siehe Log',
                 external:'Port belegt: Ein anderer Server läuft bereits'};
 async function post(path, body) {
@@ -312,6 +340,31 @@ async function post(path, body) {
     if (!d.ok) $('msg').textContent = d.error;
     return d.ok;
   } catch (e) { $('msg').textContent = 'Die Verwaltung antwortet nicht.'; return false; }
+}
+function toolRow(id, name, info, on) {
+  const label = document.createElement('label'), box = document.createElement('input'), text = document.createElement('span'), small = document.createElement('small');
+  label.className = 'tool'; box.type = 'checkbox'; box.id = id; box.checked = on;
+  text.textContent = name; small.textContent = info; text.appendChild(small);
+  label.append(box, text);
+  box.onchange = saveTools;
+  return label;
+}
+function renderTools(d) {
+  const key = JSON.stringify([d.groups, d.npx]);
+  if (key === toolsShown) return;
+  toolsShown = key;
+  $('tools').replaceChildren(...d.groups.map(g => toolRow('g_' + g.key, g.name + ' (' + g.count + ')', g.info, g.on)));
+  const npx = toolRow('npx', 'auch npx erlauben (hyperframes, skills)', 'Lädt Code aus dem Netz und führt ihn aus. Keine Ordnersperre gilt dafür.', d.npx);
+  npx.classList.add('sub-tool');
+  $('tools').appendChild(npx);
+  $('npx').disabled = !d.groups.find(g => g.key === 'shell').on;
+}
+async function saveTools() {
+  const groups = {};
+  document.querySelectorAll('#tools input[id^="g_"]').forEach(b => groups[b.id.slice(2)] = b.checked);
+  const ok = await post('/api/tools', {groups, npx: $('npx').checked});
+  if (!ok) toolsShown = '';
+  update();
 }
 async function refresh() {
   let d;
@@ -327,6 +380,7 @@ async function refresh() {
   $('btnStop').disabled = !up;
   $('btnInstall').disabled = busy || up;
   $('btnBrowser').disabled = busy || !d.packages;
+  renderTools(d);
   if (!filled) { $('workspace').value = d.workspace; $('port').value = d.port; filled = true; }
   if (d.log.length) {
     const log = $('log'), bottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
@@ -355,7 +409,7 @@ setInterval(update, 1500);
 
 ACTIONS = {"/api/start": lambda d: start_server(), "/api/stop": lambda d: stop_server(),
            "/api/install": lambda d: install_packages(), "/api/browser": lambda d: install_browser(),
-           "/api/settings": save_settings}
+           "/api/settings": save_settings, "/api/tools": save_tools}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

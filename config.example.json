@@ -4,5 +4,7 @@
   "deep_scrape_timeout": 300,
   "tavily_api_key": "",
   "allowed_base": "/pfad/zum/arbeitsordner",
-  "allowed_paths": []
+  "allowed_paths": [],
+  "disabled_groups": ["shell"],
+  "allow_npx": false
 }

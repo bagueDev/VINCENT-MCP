@@ -43,6 +43,7 @@ from mcp.server.fastmcp import FastMCP
 import json
 import shlex
 import command_guard
+import tool_groups
 import time
 import requests
 import subprocess
@@ -124,6 +125,14 @@ def is_path_allowed(path: str) -> bool:
         except:
             continue
     return False
+
+def _read_config() -> dict:
+    try:
+        with open(os.path.join(JARVIS_DIR, "config.json"), "r", encoding="utf-8") as f:
+            config = json.load(f)
+        return config if isinstance(config, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 def _inside(path: str, folder: str) -> bool:
     """Liegt path in folder (oder ist es folder)? Vergleicht die Ordner selbst, nicht die Schreibweise:
@@ -3434,6 +3443,8 @@ def run_command(
     if not _parts_check:
         return "❌ Kein Kommando angegeben"
     parts = _parts_check
+    if parts[0] == "npx" and not tool_groups.npx_allowed(_read_config()):
+        return "❌ npx ist abgeschaltet: Es lädt Code aus dem Netz und führt ihn aus. Einschalten in der Verwaltung."
     _allowed = False
     for prefix in _SAFE_COMMANDS:
         _prefix_parts = prefix.split()
@@ -3589,7 +3600,13 @@ def _load_mcp_port(default=8000) -> int:
         pass
     return default
 
+# Abgeschaltete Gruppen wieder abmelden (nachdem alle Tools definiert sind)
+_disabled = [n for n in tool_groups.disabled_tools(_read_config()) if mcp._tool_manager.get_tool(n)]
+for _name in _disabled:
+    mcp.remove_tool(_name)
+
 if __name__ == "__main__":
+    print(f"🔒 Abgeschaltete Tools: {len(_disabled)}")
     print("🚀 Starte V.I.N.C.E.N.T. MCP Server...")
     print(f"📁 Arbeitsverzeichnis: {JARVIS_DIR}")
     print("🔧 Verfügbare Tools: read_file, write_file, list_directory, search_files, ...")
